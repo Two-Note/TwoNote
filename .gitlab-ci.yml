@@ -1,0 +1,177 @@
+# ─── GitLab CI/CD Pipeline for TwoNote (Kotlin Multiplatform) ───────────────
+#
+# Stages:
+#   build  – compile every target (Android, Desktop, Web JS/Wasm, Server)
+#   test   – run unit tests and publish JUnit reports
+#
+# Pipeline triggers:
+#   • Every merge request (MR pipeline)
+#   • Every push to the default branch
+#
+# Docker images used:
+#   eclipse-temurin:17-jdk-jammy  – all targets; Android SDK installed via
+#                                    script and cached in .android-sdk/
+
+# ─── Merge request pipeline rules ───────────────────────────────────────────
+# The pipeline runs:
+#   1. On every merge request event (MR pipelines show results directly in the MR)
+#   2. On every push to the default branch (post-merge validation)
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - build
+  - test
+
+# ─── Global variables ────────────────────────────────────────────────────────
+variables:
+  GRADLE_OPTS: >-
+    -Dorg.gradle.daemon=false
+    -Dorg.gradle.parallel=true
+    -Dorg.gradle.workers.max=4
+  GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
+  # Android SDK – installed by .android_base, cached between runs.
+  # Update ANDROID_CMDLINE_TOOLS_VERSION from:
+  # https://developer.android.com/studio#command-line-tools-only
+  ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
+  ANDROID_SDK_ROOT: "$CI_PROJECT_DIR/.android-sdk"
+  ANDROID_CMDLINE_TOOLS_VERSION: "11076708"
+
+# ─── Base templates (hidden jobs, reused via `extends`) ──────────────────────
+
+# JVM-only jobs (Server, Desktop, Web) – just needs a JDK
+.jvm_base:
+  image: eclipse-temurin:17-jdk-jammy
+  cache:
+    key:
+      files:
+        - gradle/libs.versions.toml
+        - gradle/wrapper/gradle-wrapper.properties
+    paths:
+      - .gradle/
+    policy: pull-push
+  before_script:
+    - chmod +x ./gradlew
+
+# Web jobs (JS + WasmJS) – Kotlin tooling downloads Node.js 25 which requires
+# libatomic1, not present in the base eclipse-temurin image.
+.web_base:
+  extends: .jvm_base
+  before_script:
+    - chmod +x ./gradlew
+    - apt-get update -qq && apt-get install -y -qq libatomic1
+
+# Android jobs – JDK + Android SDK installed on first run, then cached
+.android_base:
+  image: eclipse-temurin:17-jdk-jammy
+  cache:
+    key:
+      files:
+        - gradle/libs.versions.toml
+        - gradle/wrapper/gradle-wrapper.properties
+    paths:
+      - .gradle/
+      - .android-sdk/   # cache the SDK so it is only downloaded once
+    policy: pull-push
+  before_script:
+    - chmod +x ./gradlew
+    - |
+      if [ ! -f "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+        echo ">>> Installing Android command-line tools..."
+        apt-get update -qq && apt-get install -y -qq wget unzip
+        wget -q "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip" \
+             -O cmdline-tools.zip
+        mkdir -p "$ANDROID_HOME/cmdline-tools"
+        unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+        mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
+        rm cmdline-tools.zip
+        echo ">>> Accepting licenses and installing SDK platforms..."
+        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+          "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      fi
+    - export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  BUILD STAGE
+# ═══════════════════════════════════════════════════════════════════════════
+
+build:android:
+  extends: .android_base
+  stage: build
+  script:
+    - ./gradlew :composeApp:assembleDebug
+  artifacts:
+    name: "android-debug-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - composeApp/build/outputs/apk/debug/*.apk
+    expire_in: 1 week
+
+build:server:
+  extends: .jvm_base
+  stage: build
+  script:
+    - ./gradlew :server:build -x test
+  artifacts:
+    name: "server-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - server/build/libs/*.jar
+    expire_in: 1 week
+
+build:desktop:
+  extends: .jvm_base
+  stage: build
+  before_script:
+    - chmod +x ./gradlew
+    - apt-get update -qq && apt-get install -y -qq fakeroot binutils
+  script:
+    - ./gradlew :composeApp:packageDistributionForCurrentOS
+  artifacts:
+    name: "desktop-deb-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - composeApp/build/compose/binaries/main/deb/*.deb
+    expire_in: 1 week
+
+build:web-js:
+  extends: .web_base
+  stage: build
+  script:
+    - ./gradlew :composeApp:jsBrowserDistribution
+  artifacts:
+    name: "web-js-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - composeApp/build/dist/js/productionExecutable/
+    expire_in: 1 week
+
+build:web-wasm:
+  extends: .web_base
+  stage: build
+  script:
+    - ./gradlew :composeApp:wasmJsBrowserDistribution
+  artifacts:
+    name: "web-wasm-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - composeApp/build/dist/wasmJs/productionExecutable/
+    expire_in: 1 week
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  TEST STAGE
+# ═══════════════════════════════════════════════════════════════════════════
+
+test:unit:
+  extends: .android_base
+  stage: test
+  script:
+    - ./gradlew :shared:test :server:test :composeApp:testDebugUnitTest
+  artifacts:
+    when: always
+    reports:
+      junit:
+        - "**/build/test-results/test*/TEST-*.xml"
+        - "**/build/test-results/testDebugUnitTest/TEST-*.xml"
+    paths:
+      - "**/build/reports/tests/"
+    expire_in: 1 week
+
