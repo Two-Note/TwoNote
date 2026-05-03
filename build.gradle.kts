@@ -9,5 +9,5 @@ plugins {
     alias(libs.plugins.kotlinJvm) apply false
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.ktor) apply false
-    id("org.jetbrains.dokka") version "2.2.0"
+    alias(libs.plugins.dokka)
 }

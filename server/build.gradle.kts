@@ -2,7 +2,7 @@ plugins {
     alias(libs.plugins.kotlinJvm)
     alias(libs.plugins.ktor)
     application
-    id("org.jetbrains.dokka")
+    alias(libs.plugins.dokka)
 
 }
 
