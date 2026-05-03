@@ -21,9 +21,13 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
+include:
+  - local: '/.gitlab-ci-docs.yml'
+
 stages:
   - build
   - test
+  - deploy
 
 # ─── Global variables ────────────────────────────────────────────────────────
 variables:
