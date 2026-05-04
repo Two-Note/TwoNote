@@ -21,8 +21,6 @@ workflow:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
 
-include:
-  - local: '/.gitlab-ci-docs.yml'
 
 stages:
   - build
@@ -178,4 +176,19 @@ test:unit:
     paths:
       - "**/build/reports/tests/"
     expire_in: 1 week
+# ═══════════════════════════════════════════════════════════════════════════
+#  DEPLOY STAGE
+# ═══════════════════════════════════════════════════════════════════════════
 
+pages:
+  extends: .android_base
+  stage: deploy
+  script:
+    - ./gradlew dokkaGenerate --no-daemon
+    - mkdir -p public
+    - cp -r build/dokka/html/* public/
+  artifacts:
+    paths:
+      - public
+  rules:
+    - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
