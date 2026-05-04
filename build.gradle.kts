@@ -11,3 +11,9 @@ plugins {
     alias(libs.plugins.ktor) apply false
     alias(libs.plugins.dokka)
 }
+
+dependencies {
+    dokka(project(":composeApp"))
+    dokka(project(":server"))
+    dokka(project(":shared"))
+}
