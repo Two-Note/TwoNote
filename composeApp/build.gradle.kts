@@ -1,6 +1,56 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.zip.ZipFile
+
+val generatePluginManifest by tasks.registering {
+    val pluginProjects = rootProject.subprojects.filter {
+        it.path.startsWith(":plugins:") && it.name != "plugins-processor"
+    }
+
+    val kspOutputDirs = pluginProjects.map {
+        it.layout.buildDirectory.dir("generated/ksp/metadata/commonMain/resources/META-INF/twonote")
+    }
+
+    kspOutputDirs.forEach { dir ->
+        inputs.dir(dir).optional(true).withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+
+    pluginProjects.forEach { plugin ->
+        dependsOn("${plugin.path}:kspCommonMainKotlinMetadata")
+    }
+
+    val outputDir = layout.buildDirectory.dir("generated/twonote/src/commonMain/kotlin")
+    outputs.dir(outputDir)
+
+    doLast {
+        val discoveredPlugins = mutableSetOf<String>()
+
+        kspOutputDirs.forEach { dirProvider ->
+            val dir = dirProvider.get().asFile
+            if (dir.exists() && dir.isDirectory) {
+                dir.listFiles()?.forEach { file ->
+                    if (!file.isDirectory && file.name.isNotBlank()) {
+                        discoveredPlugins.add(file.name)
+                    }
+                }
+            }
+        }
+
+        val manifestFile = outputDir.get().file("org/twonote/generated/GeneratedPluginManifest.kt").asFile
+        manifestFile.parentFile.mkdirs()
+
+        var code = "package org.twonote.generated\n\n"
+        code += "import org.twonote.shared.PluginManifest\n"
+        code += "import org.twonote.shared.Plugin\n\n"
+        code += "class GeneratedPluginManifest : PluginManifest {\n"
+        code += "    override fun getPlugins(): List<Plugin> = listOf(\n"
+        discoveredPlugins.forEach { code += "        ${it}(),\n" }
+        code += "    )\n}\n"
+
+        manifestFile.writeText(code)
+    }
+}
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -37,6 +87,12 @@ kotlin {
             implementation(libs.androidx.activity.compose)
         }
         commonMain.dependencies {
+            implementation(projects.shared)
+
+            implementation(project(":plugins:ui"))
+            implementation(project(":plugins:settings"))
+            implementation(project(":plugins:info"))
+
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -45,10 +101,14 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
-            implementation(projects.shared)
+            implementation(libs.okio)
+        }
+        commonMain {
+            kotlin.srcDir(generatePluginManifest)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutinesTest)
         }
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)

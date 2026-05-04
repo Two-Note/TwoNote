@@ -44,6 +44,8 @@ variables:
 # ─── Base templates (hidden jobs, reused via `extends`) ──────────────────────
 
 # JVM-only jobs (Server, Desktop, Web) – just needs a JDK
+# ─── Base templates ─────────────────────────────────────────────────────────
+
 .jvm_base:
   image: eclipse-temurin:17-jdk-jammy
   cache:
@@ -55,17 +57,17 @@ variables:
       - .gradle/
     policy: pull-push
   before_script:
+    # ADDED GIT HERE
+    - apt-get update -qq && apt-get install -y -qq git
     - chmod +x ./gradlew
 
-# Web jobs (JS + WasmJS) – Kotlin tooling downloads Node.js 25 which requires
-# libatomic1, not present in the base eclipse-temurin image.
 .web_base:
   extends: .jvm_base
   before_script:
+    # ADDED GIT HERE (combined with libatomic1)
+    - apt-get update -qq && apt-get install -y -qq libatomic1 git
     - chmod +x ./gradlew
-    - apt-get update -qq && apt-get install -y -qq libatomic1
 
-# Android jobs – JDK + Android SDK installed on first run, then cached
 .android_base:
   image: eclipse-temurin:17-jdk-jammy
   cache:
@@ -75,14 +77,15 @@ variables:
         - gradle/wrapper/gradle-wrapper.properties
     paths:
       - .gradle/
-      - .android-sdk/   # cache the SDK so it is only downloaded once
+      - .android-sdk/
     policy: pull-push
   before_script:
     - chmod +x ./gradlew
     - |
       if [ ! -f "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
         echo ">>> Installing Android command-line tools..."
-        apt-get update -qq && apt-get install -y -qq wget unzip
+        # ADDED GIT HERE (combined with wget unzip)
+        apt-get update -qq && apt-get install -y -qq wget unzip git
         wget -q "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip" \
              -O cmdline-tools.zip
         mkdir -p "$ANDROID_HOME/cmdline-tools"
@@ -93,6 +96,9 @@ variables:
         yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
         "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
           "platforms;android-36" "build-tools;36.0.0" "platform-tools"
+      else
+        # If the SDK is cached, we STILL need to install git because the apt-get layer isn't cached!
+        apt-get update -qq && apt-get install -y -qq git
       fi
     - export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 
@@ -127,7 +133,7 @@ build:desktop:
   stage: build
   before_script:
     - chmod +x ./gradlew
-    - apt-get update -qq && apt-get install -y -qq fakeroot binutils
+    - apt-get update -qq && apt-get install -y -qq git fakeroot binutils
   script:
     - ./gradlew :composeApp:packageDistributionForCurrentOS
   artifacts:

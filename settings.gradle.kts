@@ -31,7 +31,12 @@ dependencyResolutionManagement {
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
+include(":plugins-processor")
 
 include(":composeApp")
 include(":server")
 include(":shared")
+
+include(":plugins:ui")
+include(":plugins:settings")
+include(":plugins:info")
