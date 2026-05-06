@@ -1,0 +1,112 @@
+package org.twonote.api
+
+import kotlin.reflect.KClass
+
+/**
+ * A handle to an active event listener.
+ *
+ * While it is best practice to call [cancel] manually, the [TwoNoteKernel]
+ * provided to plugins will automatically cancel all active subscriptions
+ * during the plugin's teardown phase.
+ */
+fun interface Subscription {
+    /** Unregisters the associated handler from the event bus. */
+    fun cancel()
+}
+
+/**
+ * The central nervous system of the TwoNote application.
+ *
+ * The `TwoNoteKernel` acts as the secure mediator between all loaded plugins.
+ * Plugins should never communicate with each other directly; instead, they use
+ * the Kernel to guarantee loose coupling, type safety, and security.
+ *
+ * The Kernel supports two distinct communication paradigms:
+ *
+ * ### 1. Capability Routing (RPC)
+ * Request/Response communication directed at a specific plugin. Use this when
+ * you need a guaranteed return value (e.g., requesting a file parse).
+ * ```text
+ * Plugin A ──(Request)──> Kernel ──(Execute)──> Plugin B
+ * Plugin A <──(Result)─── Kernel <──(Return)─── Plugin B
+ * ```
+ *
+ * ### 2. Event Bus (Pub/Sub)
+ * Fire-and-forget broadcasting. Use this to notify the system of state changes
+ * (e.g., user logged in, document saved) without caring who is listening.
+ * ```text
+ *                 ┌──> Plugin B (Listening)
+ * Plugin A ──(Publish)──> Kernel ─┤
+ *                 └──> Plugin C (Listening)
+ * ```
+ *
+ * ### 3. UI Integration (Compose)
+ * When building UI components via [PluginUIFactory], you do not need to pass the
+ * kernel manually. It is provided ambiently via [LocalAppKernel].
+ * ```kotlin
+ * val kernel = LocalAppKernel.current
+ * ```
+ */
+interface TwoNoteKernel {
+    /**
+     * Low-level capability registration.
+     *
+     * **Note:** Plugin developers should use the type-safe `registerCapability`
+     * extension function instead of calling this directly.
+     *
+     * @suppress
+     */
+    suspend fun registerCapabilityInternal(
+        name: String,
+        visibility: CapabilityVisibility,
+        inputType: KClass<*>,
+        outputType: KClass<*>,
+        handler: suspend RequestContext.(Any?) -> Any?
+    )
+
+    /**
+     * Low-level capability invocation.
+     *
+     * **Note:** Plugin developers should use the type-safe `sendRequest`
+     * extension function instead of calling this directly.
+     *
+     * @suppress
+     */
+    suspend fun <R : Any> sendRequestInternal(
+        targetNamespace: String,
+        action: String,
+        payload: Any,
+        resultType: KClass<R>
+    ): Result<R>
+
+    /**
+     * Broadcasts a payload to all plugins actively subscribed to the given [topic].
+     *
+     * This is a "fire-and-forget" operation. The caller will not receive any
+     * confirmation of receipt, and execution will not block waiting for subscribers
+     * to process the event.
+     *
+     * @param topic The routing key for this event (e.g., `"editor.text.changed"`).
+     * @param payload The data to distribute. Must be serializable.
+     * @throws SecurityException If the [topic] does not match any pattern
+     * defined in the plugin's [org.twonote.api.plugin.PluginMeta.publishedEvents] via [TopicMatcher]
+     */
+    fun <T : Any> publishEvent(topic: String, payload: T)
+
+    /**
+     * Registers a [handler] to be executed whenever a specific [topic] is published.
+     *
+     * **Important:** You must hold onto the returned [Subscription] and call
+     * `cancel()` during your plugin's `unload()` phase to prevent memory leaks.
+     *
+     * @param topic The exact string topic to listen for.
+     * @param handler The callback executed when a matching event is received.
+     * @return A [Subscription] token used to unregister the listener.
+     * @throws SecurityException If the [topic] does not match any pattern
+     * defined in the plugin's [org.twonote.api.plugin.PluginMeta.subscribedEvents] via [TopicMatcher]
+     */
+    fun <T : Any> subscribe(
+        topic: String,
+        handler: (T) -> Unit
+    ): Subscription
+}

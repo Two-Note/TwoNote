@@ -1,4 +1,4 @@
-package org.twonote.shared
+package org.twonote.api
 
 import okio.Path
 import okio.Path.Companion.toPath

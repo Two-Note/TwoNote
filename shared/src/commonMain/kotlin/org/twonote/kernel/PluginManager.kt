@@ -2,18 +2,50 @@ package org.twonote.kernel
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.twonote.shared.CapabilityVisibility
-import org.twonote.shared.Plugin
-import org.twonote.shared.PluginMeta
-import org.twonote.shared.registerCapability
+import org.twonote.api.CapabilityVisibility
+import org.twonote.api.plugin.Plugin
+import org.twonote.api.plugin.PluginMeta
 
+/**
+ * The central orchestrator responsible for the plugin lifecycle and dependency resolution.
+ *
+ * The `PluginManager` manages the registration, booting, and tracking of all plugins.
+ * It ensures that plugins are started in the correct order based on their
+ * [PluginMeta.dependencies] and provides thread-safe access to the global plugin
+ * registry using a [Mutex].
+ *
+ * ### Responsibilities
+ * - **Dependency Tracking:** Only boots plugins when all required dependencies are [PluginState.ACTIVE].
+ * - **Sandboxing:** Instantiates a [NamespacedTwoNoteKernel] for every plugin to enforce security.
+ * - **Dynamic Loading:** Allows new plugins to be injected into the system at runtime.
+ * - **System Capabilities:** Exposes meta-information about the ecosystem via the `"org.twonote.system"` namespace.
+ */
 class PluginManager(
     private val kernel: CoreTwoNoteKernel
 ) {
+    /**
+     * Ensures atomic access to the plugin registry, preventing race conditions
+     * during concurrent plugin loading (vital for KMP's multi-threaded environments).
+     */
     private val managerMutex = Mutex()
+
+    /** Tracks the supervised lifecycle state of each plugin. */
     private val plugins = mutableMapOf<String, TrustedPluginWrapper>()
+
+    /**
+     * Stores the security proxies for each plugin. Every plugin receives a unique
+     * kernel instance to prevent it from spoofing other namespaces.
+     */
     private val pluginWrappers = mutableMapOf<String, NamespacedTwoNoteKernel>()
 
+    /**
+     * Bootstraps the engine with an initial set of discovered plugins.
+     *
+     * Also registers system-level capabilities allowing plugins to query the
+     * metadata of their peers or load new plugins dynamically.
+     *
+     * @param discoveredPlugins The list of plugins found during the initial classpath scan.
+     */
     suspend fun start(discoveredPlugins: List<Plugin>) {
         kernel.registerCapabilityInternal(
             name = "org.twonote.system.get_plugin_meta",
@@ -46,11 +78,23 @@ class PluginManager(
         }
     }
 
+    /**
+     * Integrates a new plugin into the running system.
+     *
+     * The plugin will be wrapped, registered, and immediately evaluated for booting.
+     * If its dependencies are met, it will transition to [PluginState.ACTIVE].
+     */
     suspend fun loadDynamicPlugin(plugin: Plugin) {
         val safePlugin = addPlugin(plugin)
         evaluateAndBoot(safePlugin.metadata.namespace)
     }
 
+    /**
+     * Prepares a plugin for the ecosystem by creating its security sandbox.
+     *
+     * @param plugin The raw implementation to be ingested.
+     * @return The [TrustedPluginWrapper] now managing the plugin.
+     */
     private suspend fun addPlugin(plugin: Plugin): Plugin {
         val rawMeta = plugin.metadata
         val trustedMeta = rawMeta.copy(
@@ -71,14 +115,36 @@ class PluginManager(
         return safePlugin
     }
 
+    /**
+     * Evaluates a plugin's readiness based on its dependencies.
+     *
+     * If all dependencies listed in [PluginMeta.dependencies] are in the [PluginState.ACTIVE]
+     * state, this method triggers [loadPlugin].
+     *
+     * @param namespace The unique ID of the plugin to evaluate.
+     */
     private suspend fun evaluateAndBoot(namespace: String) {
         val safePlugin = managerMutex.withLock { plugins[namespace] } ?: return
         if (safePlugin.state != PluginState.REGISTERED) return
 
         val dependenciesReady = safePlugin.metadata.dependencies.all { depString ->
-            val depNamespace = depString.substringBefore("@")
-            val depState = managerMutex.withLock { plugins[depNamespace]?.state }
-            depState == PluginState.ACTIVE
+            val requiredNamespace = depString.substringBefore("@")
+            val requirementStr = depString.substringAfter("@", "")
+
+            val depPlugin = managerMutex.withLock { plugins[requiredNamespace] }
+            if (depPlugin?.state != PluginState.ACTIVE) return@all false
+
+            if (requirementStr.isNotEmpty()) {
+                val actualVersion = SemVer.parse(depPlugin.metadata.version)
+                val requirement = VersionRequirement(requirementStr)
+
+                if (!requirement.isSatisfiedBy(actualVersion)) {
+                    println("Version Conflict: $requiredNamespace is ${depPlugin.metadata.version}, " +
+                            "but $namespace requires $requirementStr")
+                    return@all false
+                }
+            }
+            true
         }
 
         if (!dependenciesReady) return
@@ -93,6 +159,11 @@ class PluginManager(
         cascadeBoot()
     }
 
+    /**
+     * Physically executes the plugin's entry point.
+     *
+     * @param namespace The unique ID of the plugin to be loaded.
+     */
     private suspend fun loadPlugin(namespace: String) {
         val (namespacedKernel, safePlugin) = managerMutex.withLock {
             Pair(pluginWrappers[namespace], plugins[namespace])
@@ -101,6 +172,10 @@ class PluginManager(
         safePlugin?.load(namespacedKernel)
     }
 
+    /**
+     * A recursive boot-trigger. Whenever a plugin successfully enters [PluginState.ACTIVE],
+     * this is called to check if any pending plugins were waiting on it.
+     */
     private suspend fun cascadeBoot() {
         val pendingNamespaces = managerMutex.withLock {
             plugins.filterValues { it.state == PluginState.REGISTERED }.keys.toList()
