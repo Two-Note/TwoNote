@@ -41,8 +41,8 @@ val generatePluginManifest by tasks.registering {
         manifestFile.parentFile.mkdirs()
 
         var code = "package org.twonote.generated\n\n"
-        code += "import org.twonote.shared.PluginManifest\n"
-        code += "import org.twonote.shared.Plugin\n\n"
+        code += "import org.twonote.api.plugin.PluginManifest\n"
+        code += "import org.twonote.api.plugin.Plugin\n\n"
         code += "class GeneratedPluginManifest : PluginManifest {\n"
         code += "    override fun getPlugins(): List<Plugin> = listOf(\n"
         discoveredPlugins.forEach { code += "        ${it}(),\n" }

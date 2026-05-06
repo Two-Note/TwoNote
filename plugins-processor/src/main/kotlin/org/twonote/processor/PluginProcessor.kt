@@ -9,7 +9,7 @@ class PluginProcessor(
 ) : SymbolProcessor {
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        val symbols = resolver.getSymbolsWithAnnotation("org.twonote.shared.AutoPlugin")
+        val symbols = resolver.getSymbolsWithAnnotation("org.twonote.api.plugin.AutoPlugin")
         val classSymbols = symbols.filterIsInstance<KSClassDeclaration>()
 
         classSymbols.forEach { symbol ->

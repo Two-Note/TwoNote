@@ -1,15 +1,15 @@
 package org.twonote.plugins.info
 
 import androidx.compose.runtime.CompositionLocalProvider
-import org.twonote.shared.AutoPlugin
-import org.twonote.shared.CapabilityVisibility
-import org.twonote.shared.LocalAppKernel
-import org.twonote.shared.Plugin
-import org.twonote.shared.PluginMeta
-import org.twonote.shared.PluginUIFactory
-import org.twonote.shared.TwoNoteKernel
-import org.twonote.shared.registerCapability
-import org.twonote.shared.sendRequest
+import org.twonote.api.plugin.AutoPlugin
+import org.twonote.api.CapabilityVisibility
+import org.twonote.api.LocalAppKernel
+import org.twonote.api.plugin.Plugin
+import org.twonote.api.plugin.PluginMeta
+import org.twonote.api.PluginUIFactory
+import org.twonote.api.TwoNoteKernel
+import org.twonote.api.registerCapability
+import org.twonote.api.sendRequest
 import twonote.plugins.info.BuildConfig
 
 @AutoPlugin

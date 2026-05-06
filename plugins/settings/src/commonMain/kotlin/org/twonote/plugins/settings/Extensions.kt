@@ -1,7 +1,7 @@
 package org.twonote.plugins.settings
 
-import org.twonote.shared.TwoNoteKernel
-import org.twonote.shared.sendRequest
+import org.twonote.api.TwoNoteKernel
+import org.twonote.api.sendRequest
 
 suspend fun TwoNoteKernel.getSetting(key: String): Result<String> {
     return this.sendRequest<String>(

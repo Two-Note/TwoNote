@@ -12,14 +12,14 @@ import okio.Path
 
 import org.twonote.kernel.CoreTwoNoteKernel
 
-import org.twonote.shared.CapabilityVisibility
-import org.twonote.shared.PluginUIFactory
-import org.twonote.shared.UIContext
+import org.twonote.api.CapabilityVisibility
+import org.twonote.api.PluginUIFactory
+import org.twonote.api.UIContext
 
 import org.twonote.generated.GeneratedPluginManifest
 import org.twonote.kernel.PluginManager
-import org.twonote.shared.registerCapability
-import org.twonote.shared.HostEnv
+import org.twonote.api.registerCapability
+import org.twonote.api.HostEnv
 
 @Composable
 fun App() {
