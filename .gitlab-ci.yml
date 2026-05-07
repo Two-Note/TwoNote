@@ -193,8 +193,16 @@ pages:
     - ./gradlew dokkaGenerate --no-daemon
     - mkdir -p public
     - cp -r build/dokka/html/* public/
+  pages:
+    path_prefix: "$PAGES_PREFIX"
+    expire_in: never
   artifacts:
     paths:
       - public
   rules:
     - if: $CI_COMMIT_REF_NAME == $CI_DEFAULT_BRANCH
+      variables:
+        PAGES_PREFIX: ""
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        PAGES_PREFIX: "dev/$CI_COMMIT_REF_SLUG"
