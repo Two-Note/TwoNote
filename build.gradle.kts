@@ -16,4 +16,5 @@ dependencies {
     dokka(project(":composeApp"))
     dokka(project(":server"))
     dokka(project(":shared"))
+    dokka(project(":plugins:ui"))
 }

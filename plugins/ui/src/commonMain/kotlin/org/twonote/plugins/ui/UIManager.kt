@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.twonote.api.PluginUIFactory
 import org.twonote.api.UIContext
+import org.twonote.plugins.ui.theme.AppTheme
+import org.twonote.plugins.ui.theme.Contrast
 
 data class ActiveUIComponent(
     val id: String,
@@ -20,6 +22,10 @@ class UIManager {
 
     val centerTabs = mutableStateListOf<ActiveUIComponent>()
     var activeTabId by mutableStateOf<String?>(null)
+
+    var appTheme by mutableStateOf(AppTheme.DHBW)
+    var darkTheme by mutableStateOf<Boolean?>(null) // null = follow system
+    var contrast by mutableStateOf(Contrast.STANDARD)
 
     fun getActiveCenterTab(): ActiveUIComponent? {
         return centerTabs.find { it.id == activeTabId }
