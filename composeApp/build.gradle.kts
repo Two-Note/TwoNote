@@ -148,9 +148,15 @@ dependencies {
     debugImplementation(libs.compose.uiTooling)
 }
 
+tasks.withType<JavaExec> {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
+}
+
 compose.desktop {
     application {
         mainClass = "org.twonote.twonote.MainKt"
+
+        jvmArgs("--enable-native-access=ALL-UNNAMED")
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)

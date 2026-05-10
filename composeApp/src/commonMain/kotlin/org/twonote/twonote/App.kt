@@ -7,21 +7,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.launch
 import okio.Path
-
-import org.twonote.kernel.CoreTwoNoteKernel
-
-import org.twonote.api.CapabilityVisibility
-import org.twonote.api.PluginUIFactory
-import org.twonote.api.UIContext
-
+import org.twonote.api.*
 import org.twonote.generated.GeneratedPluginManifest
+import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.PluginManager
 import org.twonote.api.registerCapability
 import org.twonote.api.HostEnv
 
+@Preview(
+    uiMode = 0x20, // Dark mode
+    name = "DefaultPreviewDark"
+)
+@Preview(
+    uiMode = 0x10, // Light mode
+    name = "DefaultPreviewLight"
+)
+
 @Composable
+@Preview
 fun App() {
     val kernel = remember { CoreTwoNoteKernel() }
     val pluginManager = remember { PluginManager(kernel) }
@@ -36,7 +42,10 @@ fun App() {
     LaunchedEffect(Unit) {
         HostEnv.ensureDirectoriesExist()
 
-        kernel.registerCapability<Map<String, Any>, Boolean>("org.twonote.system.claim_root", CapabilityVisibility.PROTECTED) { payloadRaw ->
+        kernel.registerCapability<Map<String, Any>, Boolean>(
+            "org.twonote.system.claim_root",
+            CapabilityVisibility.PROTECTED
+        ) { payloadRaw ->
             val payload = payloadRaw as? Map<*, *> ?: return@registerCapability false
             val factory = payload["factory"] as? PluginUIFactory
 
