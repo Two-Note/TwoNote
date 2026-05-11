@@ -16,6 +16,7 @@ import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.PluginManager
 import org.twonote.api.registerCapability
 import org.twonote.api.HostEnv
+import org.twonote.icons.AppSvgIcon
 
 @Preview(
     uiMode = 0x20, // Dark mode
@@ -82,6 +83,7 @@ fun App() {
     MaterialTheme {
         if (rootUiFactory != null) {
             rootUiFactory!!.Render(UIContext())
+            AppSvgIcon(name = "fullscreen")
         } else {
             Box(
                 modifier = Modifier.fillMaxSize(),
