@@ -1,6 +1,10 @@
 rootProject.name = "twonote"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
+buildCache {
+    local { directory = File(rootDir, ".gradle-build-cache") }
+}
+
 pluginManagement {
     repositories {
         google {

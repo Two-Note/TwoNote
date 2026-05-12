@@ -3,24 +3,21 @@
 # Stages:
 #   build  – compile every target (Android, Desktop, Web JS/Wasm, Server)
 #   test   – run unit tests and publish JUnit reports
+#   deploy – publish Dokka documentation as GitLab Pages
 #
 # Pipeline triggers:
 #   • Every merge request (MR pipeline)
 #   • Every push to the default branch
 #
 # Docker images used:
-#   eclipse-temurin:17-jdk-jammy  – all targets; Android SDK installed via
-#                                    script and cached in .android-sdk/
+#   gradle:jdk21         – all non-Android targets (JDK 21, git, binutils pre-installed)
+#   alpine-android:...   – Android targets (JDK 21, Android SDK pre-installed)
 
 # ─── Merge request pipeline rules ───────────────────────────────────────────
-# The pipeline runs:
-#   1. On every merge request event (MR pipelines show results directly in the MR)
-#   2. On every push to the default branch (post-merge validation)
 workflow:
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-
 
 stages:
   - build
@@ -34,20 +31,19 @@ variables:
     -Dorg.gradle.parallel=true
     -Dorg.gradle.workers.max=4
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
-  # Android SDK – installed by .android_base, cached between runs.
-  # Update ANDROID_CMDLINE_TOOLS_VERSION from:
-  # https://developer.android.com/studio#command-line-tools-only
+  # Default Android SDK paths – overridden by .android_base for alpine-android
   ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
   ANDROID_SDK_ROOT: "$CI_PROJECT_DIR/.android-sdk"
   ANDROID_CMDLINE_TOOLS_VERSION: "11076708"
 
-# ─── Base templates (hidden jobs, reused via `extends`) ──────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  BASE TEMPLATES
+# ═══════════════════════════════════════════════════════════════════════════
 
-# JVM-only jobs (Server, Desktop, Web) – just needs a JDK
-# ─── Base templates ─────────────────────────────────────────────────────────
-
+# JVM base – for Server, Desktop, Web, Pages
+#   • gradle:jdk21 (Debian-based, git + binutils pre-installed)
 .jvm_base:
-  image: eclipse-temurin:17-jdk-jammy
+  image: gradle:jdk21
   cache:
     key:
       files:
@@ -55,21 +51,25 @@ variables:
         - gradle/wrapper/gradle-wrapper.properties
     paths:
       - .gradle/
+      - .gradle-build-cache/
     policy: pull-push
   before_script:
-    # ADDED GIT HERE
-    - apt-get update -qq && apt-get install -y -qq git
     - chmod +x ./gradlew
 
+# Web base – for JS / Wasm targets (needs libatomic1)
 .web_base:
   extends: .jvm_base
   before_script:
-    # ADDED GIT HERE (combined with libatomic1)
-    - apt-get update -qq && apt-get install -y -qq libatomic1 git
     - chmod +x ./gradlew
+    - apt-get update -qq && apt-get install -y -qq libatomic1
 
+# Android base – for Android build + test
+#   • Alpine-based image with JDK 21 + Android SDK pre-installed
 .android_base:
-  image: eclipse-temurin:17-jdk-jammy
+  image: ghcr.io/alvr/alpine-android:android-36-jdk21-v2026.02.20
+  variables:
+    ANDROID_HOME: /opt/sdk
+    ANDROID_SDK_ROOT: /opt/sdk
   cache:
     key:
       files:
@@ -77,30 +77,11 @@ variables:
         - gradle/wrapper/gradle-wrapper.properties
     paths:
       - .gradle/
-      - .android-sdk/
+      - .gradle-build-cache/
     policy: pull-push
   before_script:
     - chmod +x ./gradlew
-    - |
-      if [ ! -f "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-        echo ">>> Installing Android command-line tools..."
-        # ADDED GIT HERE (combined with wget unzip)
-        apt-get update -qq && apt-get install -y -qq wget unzip git
-        wget -q "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip" \
-             -O cmdline-tools.zip
-        mkdir -p "$ANDROID_HOME/cmdline-tools"
-        unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
-        mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
-        rm cmdline-tools.zip
-        echo ">>> Accepting licenses and installing SDK platforms..."
-        yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-        "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-          "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-      else
-        # If the SDK is cached, we STILL need to install git because the apt-get layer isn't cached!
-        apt-get update -qq && apt-get install -y -qq git
-      fi
-    - export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+    - export PATH="$ANDROID_HOME/cmdline-tools/20.0/bin:$ANDROID_HOME/platform-tools:$PATH"
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  BUILD STAGE
@@ -133,7 +114,7 @@ build:desktop:
   stage: build
   before_script:
     - chmod +x ./gradlew
-    - apt-get update -qq && apt-get install -y -qq git fakeroot binutils
+    - apt-get update -qq && apt-get install -y -qq fakeroot
   script:
     - ./gradlew :composeApp:packageDistributionForCurrentOS
   artifacts:
@@ -171,6 +152,7 @@ build:web-wasm:
 test:unit:
   extends: .android_base
   stage: test
+  needs: []
   script:
     - ./gradlew :shared:test :server:test :composeApp:testDebugUnitTest
   artifacts:
@@ -182,6 +164,7 @@ test:unit:
     paths:
       - "**/build/reports/tests/"
     expire_in: 1 week
+
 # ═══════════════════════════════════════════════════════════════════════════
 #  DEPLOY STAGE
 # ═══════════════════════════════════════════════════════════════════════════
@@ -189,6 +172,7 @@ test:unit:
 pages:
   extends: .android_base
   stage: deploy
+  needs: []
   script:
     - ./gradlew dokkaGenerate --no-daemon
     - mkdir -p public
