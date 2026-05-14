@@ -8,15 +8,20 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+
 import kotlinx.coroutines.launch
-import okio.Path
-import org.twonote.api.*
-import org.twonote.generated.GeneratedPluginManifest
-import org.twonote.kernel.CoreTwoNoteKernel
-import org.twonote.kernel.PluginManager
-import org.twonote.api.registerCapability
+
+import org.twonote.api.CapabilityVisibility
+import org.twonote.api.PluginUIFactory
+import org.twonote.api.UIContext
+import org.twonote.api.extensions.registerCapability
 import org.twonote.api.HostEnv
 import org.twonote.icons.AppSvgIcon
+
+import org.twonote.generated.GeneratedPluginManifest
+
+import org.twonote.kernel.CoreTwoNoteKernel
+import org.twonote.kernel.PluginManager
 
 @Preview(
     uiMode = 0x20, // Dark mode
@@ -56,22 +61,6 @@ fun App() {
             } else {
                 false
             }
-        }
-
-        kernel.registerCapability<Unit, Path>("org.twonote.system.dir.root", CapabilityVisibility.PUBLIC) { _ ->
-            HostEnv.rootDir
-        }
-
-        kernel.registerCapability<Unit, Path>("org.twonote.system.dir.cache", CapabilityVisibility.PUBLIC) { _ ->
-            HostEnv.cacheDir
-        }
-
-        kernel.registerCapability<Unit, Path>("org.twonote.system.dir.settings", CapabilityVisibility.PUBLIC) { _ ->
-            HostEnv.settingsDir
-        }
-
-        kernel.registerCapability<Unit, Path>("org.twonote.system.dir.data", CapabilityVisibility.PUBLIC) { _ ->
-            HostEnv.dataDir
         }
 
         kernel.kernelScope.launch {

@@ -1,4 +1,8 @@
-package org.twonote.api
+package org.twonote.api.extensions
+
+import org.twonote.api.CapabilityVisibility
+import org.twonote.api.RequestContext
+import org.twonote.api.TwoNoteKernel
 
 /**
  * Exposes a typed function as an RPC capability to the rest of the ecosystem.
@@ -64,7 +68,7 @@ suspend inline fun <reified I : Any, reified O> TwoNoteKernel.registerCapability
  * @param payload The data being sent to the capability handler.
  * @return A `Result` encapsulating either the successful return value or an exception
  * (e.g., if the target plugin does not exist, or the capability lacks [CapabilityVisibility]).
- * @throws SecurityException If the caller does not have the required [CapabilityVisibility]
+ * @throws org.twonote.api.SecurityException If the caller does not have the required [CapabilityVisibility]
  * or if the target capability requires a declaration that is missing from the caller's [org.twonote.api.plugin.PluginMeta].
  */
 suspend inline fun <reified R : Any> TwoNoteKernel.sendRequest(

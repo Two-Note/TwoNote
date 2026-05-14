@@ -20,7 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.twonote.api.LocalAppKernel
 import org.twonote.api.UIContext
-import org.twonote.api.sendRequest
+import org.twonote.api.extensions.sendRequest
 
 @Composable
 fun InfoScreen(context: UIContext) {

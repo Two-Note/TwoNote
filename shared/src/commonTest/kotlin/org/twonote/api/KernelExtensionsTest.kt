@@ -1,6 +1,8 @@
 package org.twonote.api
 
 import kotlinx.coroutines.test.runTest
+import org.twonote.api.extensions.registerCapability
+import org.twonote.api.extensions.sendRequest
 import kotlin.reflect.KClass
 import kotlin.test.Test
 import kotlin.test.assertEquals

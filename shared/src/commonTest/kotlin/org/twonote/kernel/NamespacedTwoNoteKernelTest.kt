@@ -6,6 +6,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.twonote.api.*
+import org.twonote.api.extensions.registerCapability
+import org.twonote.api.extensions.sendRequest
 import org.twonote.api.plugin.PluginMeta
 import kotlin.test.*
 

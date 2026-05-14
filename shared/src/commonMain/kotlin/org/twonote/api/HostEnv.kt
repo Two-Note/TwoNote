@@ -4,7 +4,7 @@ import okio.Path
 import okio.FileSystem
 
 /**
- * Defines the standard file system sandbox for the application and its plugins.
+ * Defines the standard file system for the application and its plugins.
  *
  * Because TwoNote is a multiplatform application, file system paths differ drastically
  * between Android, iOS, and Desktop. The [HostEnvironment] abstracts these differences,
@@ -16,25 +16,19 @@ import okio.FileSystem
 interface HostEnvironment {
 
     /**
-     * The absolute base directory for the entire TwoNote application sandbox.
-     * All other standard directories are nested within this root.
+     * The absolute base directory for the entire TwoNote application.
      */
     val rootDir: Path
 
     /**
-     * The directory for temporary, ephemeral files.
+     * The directory for the default / fallback workspace
      */
-    val cacheDir: Path get() = rootDir / "cache"
+    val defaultWorkspaceDir: Path get() = rootDir / "workspace"
 
     /**
-     * The directory for configuration files and user preferences.
+     * The directory for the global, workspace independent files
      */
-    val settingsDir: Path get() = rootDir / "settings"
-
-    /**
-     * The directory for heavy, persistent application data.
-     */
-    val dataDir: Path get() = rootDir / "data"
+    val globalDir: Path get() = rootDir / "global"
 
     /**
      * Idempotent utility to construct the base directory structure.
@@ -46,9 +40,8 @@ interface HostEnvironment {
      */
     fun ensureDirectoriesExist(fs: FileSystem = DefaultFileSystem) {
         fs.createDirectories(rootDir)
-        fs.createDirectories(cacheDir)
-        fs.createDirectories(settingsDir)
-        fs.createDirectories(dataDir)
+        fs.createDirectories(defaultWorkspaceDir)
+        fs.createDirectories(globalDir)
     }
 }
 
