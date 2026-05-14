@@ -92,6 +92,7 @@ kotlin {
             implementation(project(":plugins:ui"))
             implementation(project(":plugins:settings"))
             implementation(project(":plugins:info"))
+            implementation(project(":plugins:io"))
 
             implementation(project(":icons"))
 

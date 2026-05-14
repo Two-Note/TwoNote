@@ -8,8 +8,8 @@ import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.api.PluginUIFactory
 import org.twonote.api.TwoNoteKernel
-import org.twonote.api.registerCapability
-import org.twonote.api.sendRequest
+import org.twonote.api.extensions.registerCapability
+import org.twonote.api.extensions.sendRequest
 import twonote.plugins.info.BuildConfig
 
 @AutoPlugin

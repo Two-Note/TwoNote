@@ -7,8 +7,8 @@ import org.twonote.api.plugin.PluginMeta
 import org.twonote.api.SecurityException
 import org.twonote.api.TopicMatcher
 import org.twonote.api.TwoNoteKernel
-import org.twonote.api.registerCapability
-import org.twonote.api.sendRequest
+import org.twonote.api.extensions.registerCapability
+import org.twonote.api.extensions.sendRequest
 
 @AutoPlugin
 class SettingsPlugin: Plugin {
