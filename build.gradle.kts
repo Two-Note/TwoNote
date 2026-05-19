@@ -1,6 +1,9 @@
+import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
+import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+
 plugins {
-    // this is necessary to avoid the plugins to be loaded multiple times
-    // in each subproject's classloader
+    // Centrally defined plugins - 'apply false' prevents execution in the root project,
+    // but ensures all subprojects use the same version.
     alias(libs.plugins.androidApplication) apply false
     alias(libs.plugins.androidLibrary) apply false
     alias(libs.plugins.composeHotReload) apply false
@@ -12,7 +15,49 @@ plugins {
     alias(libs.plugins.dokka)
 }
 
+// Centrally configure Java version for the entire repository via plugin IDs
+subprojects {
+    // 1. For Kotlin Multiplatform projects
+    plugins.withId("org.jetbrains.kotlin.multiplatform") {
+        configure<KotlinMultiplatformExtension> {
+            jvmToolchain(21)
+        }
+    }
+
+    // 2. For pure Kotlin JVM projects (e.g. backend server)
+    plugins.withId("org.jetbrains.kotlin.jvm") {
+        configure<KotlinJvmProjectExtension> {
+            jvmToolchain(21)
+        }
+    }
+
+    // 3. Java compilation (for all pure Java tasks)
+    tasks.withType<JavaCompile> {
+        sourceCompatibility = "21"
+        targetCompatibility = "21"
+    }
+
+    // 4. Android-specific (only applied when the corresponding plugin is active in the subproject)
+    plugins.withId("com.android.application") {
+        configure<com.android.build.gradle.BaseExtension> {
+            compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_21
+                targetCompatibility = JavaVersion.VERSION_21
+            }
+        }
+    }
+    plugins.withId("com.android.library") {
+        configure<com.android.build.gradle.BaseExtension> {
+            compileOptions {
+                sourceCompatibility = JavaVersion.VERSION_21
+                targetCompatibility = JavaVersion.VERSION_21
+            }
+        }
+    }
+}
+
 dependencies {
+    // Dokka collects documentation from subprojects
     dokka(project(":composeApp"))
     dokka(project(":server"))
     dokka(project(":shared"))
