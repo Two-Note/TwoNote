@@ -1,29 +1,112 @@
-This is a Kotlin Multiplatform project targeting Android, Web, Desktop (JVM), Server.
+# TwoNote
 
-* [/composeApp](./composeApp/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-    - [commonMain](./composeApp/src/commonMain/kotlin) is for code that’s common for all targets.
-    - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-      For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-      the [iosMain](./composeApp/src/iosMain/kotlin) folder would be the right place for such calls.
-      Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./composeApp/src/jvmMain/kotlin)
-      folder is the appropriate location.
+TwoNote is a Kotlin Multiplatform note-taking application built with a **microkernel architecture**, targeting Android, Web, Desktop (JVM), and Server platforms.
 
-* [/server](./server/src/main/kotlin) is for the Ktor server application.
+## Architecture
 
-* [/shared](./shared/src) is for the code that will be shared between all targets in the project.
-  The most important subfolder is [commonMain](./shared/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
+The project follows a **microkernel (plugin-based) architecture** where almost all functionality is implemented as plugins. This design provides:
 
-### Build and Run Android Application
+- **Extensibility**: New features can be added as plugins without modifying the core
+- **Modularity**: Each plugin is self-contained and can be developed independently
+- **Flexibility**: Plugins can be enabled/disabled and configured at runtime
+- **Maintainability**: Clear separation between core kernel and feature implementations
 
-To build and run the development version of the Android app, use the run configuration from the run widget
-in your IDE’s toolbar or build it directly from the terminal:
+### Project Structure
 
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:assembleDebug
-  ```
+* **[/shared](./shared/src)** - The microkernel core
+  - Contains the plugin API and kernel implementation in [commonMain](./shared/src/commonMain/kotlin)
+  - Key components:
+    - `TwoNoteKernel`: The core kernel interface
+    - `PluginManager`: Handles plugin lifecycle and registration
+    - `Plugin` & `AutoPlugin`: Base interfaces for plugin development
+    - `PluginManifest`: Plugin metadata and capabilities
+
+* **[/plugins](./plugins)** - Plugin modules (all features are plugins!)
+  - `ui`: User interface components and screens
+  - `settings`: Application settings and configuration
+  - `info`: Information and about screens
+  - `io`: Input/output operations and file handling
+
+* **[/plugins-processor](./plugins-processor)** - KSP-based plugin processor
+  - Handles compile-time plugin discovery and code generation
+
+* **[/composeApp](./composeApp/src)** - Compose Multiplatform application
+  - Platform-specific implementations:
+    - [commonMain](./composeApp/src/commonMain/kotlin): Shared UI code
+    - [androidMain](./composeApp/src/androidMain/kotlin): Android-specific code
+    - [jvmMain](./composeApp/src/jvmMain/kotlin): Desktop (JVM) specific code
+    - [wasmJsMain/jsMain](./composeApp/src): Web-specific code
+
+* **[/server](./server/src/main/kotlin)** - Ktor server application
+
+## Creating a Plugin
+
+To create a new plugin:
+
+1. Create a new module under `/plugins`
+2. Implement the `Plugin` or `AutoPlugin` interface
+3. Define your plugin's `PluginManifest` with metadata and capabilities
+4. The plugin will be automatically discovered by the plugin processor
+
+## Building and Running
+
+### Android Application
+
+Build and run the Android app using the run configuration from your IDE's toolbar or from terminal:
+
+```shell
+# macOS/Linux
+./gradlew :composeApp:assembleDebug
+
+# Windows
+.\gradlew.bat :composeApp:assembleDebug
+```
+
+### Desktop (JVM) Application
+
+Run the desktop application:
+
+```shell
+# macOS/Linux
+./gradlew :composeApp:run
+
+# Windows
+.\gradlew.bat :composeApp:run
+```
+
+### Server
+
+Run the Ktor server:
+
+```shell
+# macOS/Linux
+./gradlew :server:run
+
+# Windows
+.\gradlew.bat :server:run
+```
+
+### Web Application
+
+Run the web application:
+
+**Wasm target** (faster, modern browsers):
+```shell
+# macOS/Linux
+./gradlew :composeApp:wasmJsBrowserDevelopmentRun
+
+# Windows
+.\gradlew.bat :composeApp:wasmJsBrowserDevelopmentRun
+```
+
+**JS target** (supports older browsers):
+```shell
+# macOS/Linux
+./gradlew :composeApp:jsBrowserDevelopmentRun
+
+# Windows
+.\gradlew.bat :composeApp:jsBrowserDevelopmentRun
+```
 - on Windows
   ```shell
   .\gradlew.bat :composeApp:assembleDebug
@@ -81,12 +164,10 @@ in your IDE's toolbar or run it directly from the terminal:
       .\gradlew.bat :composeApp:jsBrowserDevelopmentRun
       ```
 
----
+## Technologies
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html),
-[Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/#compose-multiplatform),
-[Kotlin/Wasm](https://kotl.in/wasm/)…
-
-We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack
-channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
-If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
+- **[Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)**: Cross-platform development
+- **[Compose Multiplatform](https://github.com/JetBrains/compose-multiplatform/)**: Declarative UI framework
+- **[Kotlin/Wasm](https://kotl.in/wasm/)**: WebAssembly support for web targets
+- **[Ktor](https://ktor.io/)**: Server-side framework
+- **KSP (Kotlin Symbol Processing)**: Compile-time plugin processing

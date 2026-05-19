@@ -72,7 +72,6 @@ fun App() {
     MaterialTheme {
         if (rootUiFactory != null) {
             rootUiFactory!!.Render(UIContext())
-            AppSvgIcon(name = "fullscreen")
         } else {
             Box(
                 modifier = Modifier.fillMaxSize(),
