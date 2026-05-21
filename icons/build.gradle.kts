@@ -32,7 +32,7 @@ kotlin {
             implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.coil.compose)
-            implementation("io.coil-kt.coil3:coil-svg:3.0.0-rc01")
+            implementation(libs.coil.svg)
         }
     }
 }

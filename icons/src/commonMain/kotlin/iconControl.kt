@@ -14,6 +14,7 @@ import coil3.ImageLoader
 import coil3.compose.AsyncImage
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.svg.SvgDecoder
+import org.jetbrains.compose.resources.ExperimentalResourceApi
 import twonote.icons.generated.resources.Res
 
 
@@ -47,6 +48,7 @@ import twonote.icons.generated.resources.Res
  *
  * @see IconSize
  */
+@OptIn(ExperimentalResourceApi::class)
 @Composable
 fun AppSvgIcon(
     name: String = "settings",
@@ -62,19 +64,19 @@ fun AppSvgIcon(
     }
 
     val fullPath = "files/$name.svg"
-    var uri by remember { mutableStateOf<String?>(null) }
+    var bytes by remember { mutableStateOf<ByteArray?>(null) }
 
     LaunchedEffect(name) {
         try {
-            uri = Res.getUri(fullPath)
+            bytes = Res.readBytes(fullPath)
         } catch (e: Exception) {
             println("Error while loading icon: ${e.message}")
         }
     }
 
-    if (uri != null) {
+    if (bytes != null) {
         AsyncImage(
-            model = uri,
+            model = bytes,
             contentDescription = null,
             modifier = modifier.size(size.value),
             colorFilter = tint?.let { ColorFilter.tint(it) }

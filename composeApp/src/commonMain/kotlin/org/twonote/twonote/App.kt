@@ -16,7 +16,6 @@ import org.twonote.api.PluginUIFactory
 import org.twonote.api.UIContext
 import org.twonote.api.extensions.registerCapability
 import org.twonote.api.HostEnv
-import org.twonote.icons.AppSvgIcon
 
 import org.twonote.generated.GeneratedPluginManifest
 
