@@ -174,56 +174,23 @@ class IOPluginTest {
     }
 
     @Test
-    fun `workspace capabilities are publicly accessible`() = runTest {
-        // workspace.list should be PUBLIC visibility
-        val result = try {
-            // Attempt to call workspace.list - should work or fail gracefully, not permission error
-            ioKernel.sendRequest<List<String>>(
-                "org.twonote.io",
-                "workspace.list",
-                FileOperation(".")
-            )
-            Result.success(true)
-        } catch (e: SecurityException) {
-            // If we get a security exception about permissions (not path), it's a bad sign
-            if (e.message?.contains("visibility") == true || e.message?.contains("permission") == true) {
-                Result.failure(e)
-            } else {
-                // Path or file not found exceptions are OK
-                Result.success(true)
-            }
-        } catch (_: Exception) {
-            // File system errors are OK - we just wanted to verify it's not a permission issue
-            Result.success(true)
-        }
-
-        assertTrue(result.isSuccess, "workspace capabilities should be publicly accessible")
+    fun `owning plugin can call its own PROTECTED workspace capabilities`() = runTest {
+        val result = ioKernel.sendRequest<List<String>>(
+            "org.twonote.io",
+            "workspace.list",
+            FileOperation(".")
+        )
+        assertTrue(result.isSuccess, "owning plugin should be able to call its PROTECTED capabilities")
     }
 
     @Test
-    fun `global capabilities are protected`() = runTest {
-        // global.list should be PROTECTED visibility
-        val result = try {
-            ioKernel.sendRequest<List<String>>(
-                "org.twonote.io",
-                "global.list",
-                FileOperation(".")
-            )
-            Result.success(true)
-        } catch (e: SecurityException) {
-            // Permission errors are expected for PROTECTED capabilities
-            if (e.message?.contains("visibility") == true || e.message?.contains("permission") == true) {
-                Result.failure(e)
-            } else {
-                Result.success(true)
-            }
-        } catch (_: Exception) {
-            // Other errors are OK (file system errors)
-            Result.success(true)
-        }
-
-        // We're not checking for permission denied specifically, as it depends on kernel setup
-        assertTrue(result.isSuccess)
+    fun `owning plugin can call its own PROTECTED global capabilities`() = runTest {
+        val result = ioKernel.sendRequest<List<String>>(
+            "org.twonote.io",
+            "global.list",
+            FileOperation(".")
+        )
+        assertTrue(result.isSuccess, "owning plugin should be able to call its PROTECTED capabilities")
     }
 
     @Test

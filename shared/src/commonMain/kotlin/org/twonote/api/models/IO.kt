@@ -1,5 +1,7 @@
 package org.twonote.api.models
 
+import kotlinx.serialization.Serializable
+
 /**
  * Parameters for basic file operations that only require a target location.
  *
@@ -37,4 +39,5 @@ data class FileEvent(val action: String, val path: String)
  * @param name The user-defined display name for the workspace.
  * @param path The absolute path to the workspace directory on the host system.
  */
+@Serializable
 data class Workspace(val name: String, val path: String)
