@@ -62,4 +62,5 @@ dependencies {
     dokka(project(":server"))
     dokka(project(":shared"))
     dokka(project(":plugins:ui"))
+    dokka(project(":plugins:settings"))
 }

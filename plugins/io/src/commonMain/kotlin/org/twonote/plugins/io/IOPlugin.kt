@@ -1,5 +1,7 @@
 package org.twonote.plugins.io
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import okio.Path
 import okio.Path.Companion.toPath
 
@@ -17,7 +19,12 @@ import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.api.extensions.registerCapability
-import org.twonote.api.extensions.sendRequest
+
+@Serializable
+data class WorkspaceConfig(
+    val currentPath: String? = null,
+    val workspaces: List<Workspace> = emptyList()
+)
 
 @AutoPlugin
 class IOPlugin: Plugin {
@@ -32,6 +39,22 @@ class IOPlugin: Plugin {
 
     override suspend fun load(kernel: TwoNoteKernel) {
         val fs = DefaultFileSystem
+        val json = Json { ignoreUnknownKeys = true }
+        val workspaceConfigPath = HostEnv.globalDir / "workspace.json"
+
+        fun readWorkspaceConfig(): WorkspaceConfig {
+            return if (fs.exists(workspaceConfigPath)) {
+                val content = fs.read(workspaceConfigPath) { readUtf8() }
+                json.decodeFromString<WorkspaceConfig>(content)
+            } else {
+                WorkspaceConfig()
+            }
+        }
+
+        fun writeWorkspaceConfig(config: WorkspaceConfig) {
+            val content = json.encodeToString(config)
+            fs.write(workspaceConfigPath) { writeUtf8(content) }
+        }
 
         // ==========================================
         // HELPER: GLOBAL SCOPE
@@ -41,7 +64,6 @@ class IOPlugin: Plugin {
             val root = HostEnv.globalDir.toString().toPath()
             val target = (root / rawPath).normalized()
 
-            // Security: Prevent escaping the global root
             if (!target.toString().startsWith(root.toString())) {
                 throw SecurityException("Global access denied: Path escapes root directory.")
             }
@@ -54,10 +76,9 @@ class IOPlugin: Plugin {
         // ==========================================
 
         suspend fun getWorkspaceRoot(): Path {
-            val savedPath = kernel.sendRequest<String>("org.twonote.settings", "read", "current_workspace_path")
-                .getOrNull()
+            val config = readWorkspaceConfig()
+            val savedPath = config.currentPath
 
-            // Fallback to defaultWorkspaceDir if no workspace is currently set
             return if (savedPath.isNullOrBlank()) {
                 HostEnv.defaultWorkspaceDir.toString().toPath()
             } else {
@@ -73,13 +94,11 @@ class IOPlugin: Plugin {
             val root = getWorkspaceRoot()
             val target = (root / rawPath).normalized()
 
-            // Security: Prevent escaping the current workspace
             if (!target.toString().startsWith(root.toString())) {
                 throw SecurityException("Workspace access denied: Path escapes workspace directory.")
             }
 
             return block(target).also {
-                // Publish event on successful completion
                 if (action != "read" && action != "list") {
                     kernel.publishEvent("file_changed", FileEvent(action, rawPath))
                 }
@@ -87,7 +106,7 @@ class IOPlugin: Plugin {
         }
 
         // ==========================================
-        // 1. GLOBAL CAPABILITIES (Base: HostEnv.globalDir)
+        // 1. GLOBAL CAPABILITIES
         // ==========================================
 
         kernel.registerCapability<FileOperation, List<String>>("global.list", CapabilityVisibility.PROTECTED) { req ->
@@ -113,28 +132,28 @@ class IOPlugin: Plugin {
         }
 
         // ==========================================
-        // 2. WORKSPACE CAPABILITIES (Base: HostEnv.defaultWorkspaceDir)
+        // 2. WORKSPACE CAPABILITIES
         // ==========================================
 
-        kernel.registerCapability<FileOperation, List<String>>("workspace.list", CapabilityVisibility.PUBLIC) { req ->
+        kernel.registerCapability<FileOperation, List<String>>("workspace.list", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "list") { target ->
                 fs.list(target).map { it.name }
             }
         }
 
-        kernel.registerCapability<FileOperation, String>("workspace.read", CapabilityVisibility.PUBLIC) { req ->
+        kernel.registerCapability<FileOperation, String>("workspace.read", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "read") { target ->
                 fs.read(target) { readUtf8() }
             }
         }
 
-        kernel.registerCapability<FileWriteRequest, Unit>("workspace.write", CapabilityVisibility.PUBLIC) { req ->
+        kernel.registerCapability<FileWriteRequest, Unit>("workspace.write", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "write") { target ->
                 fs.write(target) { writeUtf8(req.content) }
             }
         }
 
-        kernel.registerCapability<FileRenameRequest, Unit>("workspace.rename", CapabilityVisibility.PUBLIC) { req ->
+        kernel.registerCapability<FileRenameRequest, Unit>("workspace.rename", CapabilityVisibility.PROTECTED) { req ->
             val root = getWorkspaceRoot()
             val from = (root / req.from).normalized()
             val to = (root / req.to).normalized()
@@ -147,7 +166,7 @@ class IOPlugin: Plugin {
             kernel.publishEvent("file_changed", FileEvent("rename", req.to))
         }
 
-        kernel.registerCapability<FileOperation, Unit>("workspace.delete", CapabilityVisibility.PUBLIC) { req ->
+        kernel.registerCapability<FileOperation, Unit>("workspace.delete", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "delete") { target ->
                 fs.delete(target)
             }
@@ -157,59 +176,32 @@ class IOPlugin: Plugin {
         // 3. WORKSPACE MANAGEMENT
         // ==========================================
 
-        kernel.registerCapability<Unit, List<Workspace>>("workspaces.get", CapabilityVisibility.PUBLIC) {
-            kernel.sendRequest<List<Workspace>>("org.twonote.settings", "read", "workspaces_list")
-                .getOrDefault(emptyList())
+        kernel.registerCapability<Unit, List<Workspace>>("workspaces.get", CapabilityVisibility.PROTECTED) {
+            readWorkspaceConfig().workspaces
         }
 
-        kernel.registerCapability<Workspace, Unit>("workspaces.add", CapabilityVisibility.PUBLIC) { ws ->
-            val current = kernel.sendRequest<List<Workspace>>("org.twonote.settings", "read", "workspaces_list")
-                .getOrDefault(emptyList())
-
-            kernel.sendRequest<Unit>(
-                "org.twonote.settings",
-                "write",
-                mapOf(
-                    "key" to "workspaces_list",
-                    "value" to current + ws
-                )
-            )
+        kernel.registerCapability<Workspace, Unit>("workspaces.add", CapabilityVisibility.PROTECTED) { ws ->
+            val config = readWorkspaceConfig()
+            writeWorkspaceConfig(config.copy(workspaces = config.workspaces + ws))
         }
 
-        kernel.registerCapability<String, Unit>("workspaces.remove", CapabilityVisibility.PUBLIC) { pathToRemove ->
-            val currentActivePath = kernel.sendRequest<String>("org.twonote.settings", "read", "current_workspace_path")
-                .getOrNull()
+        kernel.registerCapability<String, Unit>("workspaces.remove", CapabilityVisibility.PROTECTED) { pathToRemove ->
+            val config = readWorkspaceConfig()
 
-            if (currentActivePath == pathToRemove) {
+            if (config.currentPath == pathToRemove) {
                 throw IllegalStateException("Cannot remove the currently active workspace. Please switch workspaces first.")
             }
 
-            val currentWorkspaces = kernel.sendRequest<List<Workspace>>("org.twonote.settings", "read", "workspaces_list")
-                .getOrDefault(emptyList())
-
-            val updatedWorkspaces = currentWorkspaces.filter { it.path != pathToRemove }
-
-            kernel.sendRequest<Unit>(
-                "org.twonote.settings",
-                "write",
-                mapOf(
-                    "key" to "workspaces_list",
-                    "value" to updatedWorkspaces
-                )
-            )
+            writeWorkspaceConfig(config.copy(workspaces = config.workspaces.filter { it.path != pathToRemove }))
         }
 
-        kernel.registerCapability<String, Unit>("workspaces.set", CapabilityVisibility.PUBLIC) { path ->
-            kernel.sendRequest<Unit>(
-                "org.twonote.settings",
-                "write",
-                mapOf(
-                    "key" to "current_workspace_path",
-                    "value" to path
-                )
-            )
-
+        kernel.registerCapability<String, Unit>("workspaces.set", CapabilityVisibility.PROTECTED) { path ->
+            writeWorkspaceConfig(readWorkspaceConfig().copy(currentPath = path))
             kernel.publishEvent("file_changed", FileEvent("workspace_switched", path))
+        }
+
+        kernel.registerCapability<Unit, String>("workspace.currentRoot", CapabilityVisibility.PROTECTED) {
+            getWorkspaceRoot().toString()
         }
     }
 }
