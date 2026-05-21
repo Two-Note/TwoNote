@@ -4,6 +4,7 @@
 #   build  – compile every target (Android, Desktop, Web JS/Wasm, Server)
 #   test   – run unit tests and publish JUnit reports
 #   deploy – publish Dokka documentation as GitLab Pages
+#   notify – post Dokka preview links to Merge Request descriptions
 #
 # Pipeline triggers:
 #   • Every merge request (MR pipeline)
@@ -23,6 +24,7 @@ stages:
   - build
   - test
   - deploy
+  - notify
 
 # ─── Global variables ────────────────────────────────────────────────────────
 variables:
@@ -189,4 +191,45 @@ pages:
         PAGES_PREFIX: ""
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       variables:
-        PAGES_PREFIX: "dev/$CI_COMMIT_REF_SLUG"
+        PAGES_PREFIX: "dev-$CI_COMMIT_REF_SLUG"
+
+update_mr_description:
+  stage: notify
+  image: alpine:latest
+  rules:
+    # Only run on merge request events to avoid updating main branch descriptions
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  needs: [] # Allow job to start immediately, ignoring stage order
+  before_script:
+    - apk add --no-cache curl jq
+  script:
+    - |
+      PAGES_URL="${CI_PAGES_URL}/dev-${CI_COMMIT_REF_SLUG}"
+      
+      # Fetch current MR description
+      MR_DATA=$(curl --silent --fail --header "PRIVATE-TOKEN: $BOT_API_TOKEN" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}")
+      
+      CURRENT_DESC=$(echo "$MR_DATA" | jq -r '.description')
+
+      # Check if our link is already in the description
+      if [[ "$CURRENT_DESC" == *"$PAGES_URL"* ]]; then
+        echo "Link already exists in description. Exiting."
+        exit 0
+      fi
+
+      # Construct updated description with real newlines for Markdown
+      UPDATED_DESC=$(printf "%s\n\n---\n **Dokka Preview:** [%s](%s/)" "$CURRENT_DESC" "$PAGES_URL" "$PAGES_URL")
+      
+      # Create a temporary payload file to avoid escaping issues and shell trace leaks
+      jq -n --arg desc "$UPDATED_DESC" '{description: $desc}' > payload.json
+
+      # Added --fail so curl exits with non-zero on HTTP errors (e.g. 401, 403, 404)
+      curl --request PUT \
+        --silent --fail \
+        --header "PRIVATE-TOKEN: $BOT_API_TOKEN" \
+        --header "Content-Type: application/json" \
+        --data @payload.json \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}"
+      
+      rm payload.json
