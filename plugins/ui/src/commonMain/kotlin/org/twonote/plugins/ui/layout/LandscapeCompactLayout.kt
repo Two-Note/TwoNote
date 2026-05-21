@@ -1,0 +1,154 @@
+package org.twonote.plugins.ui.layout
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import org.twonote.icons.AppSvgIcon
+import org.twonote.icons.IconSize
+import org.twonote.plugins.ui.UIManager
+
+/**
+ * Center content area for [LandscapeCompactLayout], overlaying sidebar panels as full-screen
+ * covers that slide in vertically — top for the left sidebar, bottom for the right sidebar.
+ *
+ * Extracted as a standalone composable to avoid ambiguous resolution of [AnimatedVisibility]
+ * inside a [RowScope].
+ *
+ * @param uiManager Source of sidebar collapsed state and sidebar content components.
+ * @param activeTab Tab whose content is rendered as the base layer.
+ * @param modifier Applied to the root [Box]; pass [RowScope.weight] from the caller.
+ */
+@Composable
+private fun CenterContentWithSidebars(
+    uiManager: UIManager,
+    activeTab: org.twonote.plugins.ui.ActiveUIComponent,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier.fillMaxHeight()) {
+        activeTab.factory.Render(activeTab.context)
+
+        AnimatedVisibility(
+            visible = !uiManager.leftSidebarCollapsed,
+            enter = slideInVertically { -it },
+            exit = slideOutVertically { -it },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
+                uiManager.leftSidebar?.factory?.Render(uiManager.leftSidebar!!.context)
+            }
+        }
+
+        AnimatedVisibility(
+            visible = !uiManager.rightSidebarCollapsed,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+            ) {
+                uiManager.rightSidebar?.factory?.Render(uiManager.rightSidebar!!.context)
+            }
+        }
+    }
+}
+
+/**
+ * Phone landscape layout (width ≥ 600dp, height < 480dp):
+ * `[ VerticalFloatingToolbar | Center content ]`
+ *
+ * Replaces [CompactLayout]'s bottom [BottomAppBar] with a [VerticalFloatingToolbar] pinned to
+ * the left edge, rendering [UIManager.toolbarTop] at the top and [UIManager.toolbarBottom] at
+ * the bottom of the toolbar column. Sidebars slide in vertically over the center content.
+ *
+ * Falls back to [UIManager.leftSidebar] full-screen when no center tab is active.
+ *
+ * @param uiManager Shared UI state.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun LandscapeCompactLayout(uiManager: UIManager) {
+    val activeTab = uiManager.getActiveCenterTab()
+
+    if (activeTab != null) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = uiManager.activeFileName ?: "Untitled",
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                )
+            },
+            content = { paddingValues ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                ) {
+                    // --- VERTICAL FLOATING TOOLBAR ---
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        VerticalFloatingToolbar(
+                            expanded = true,
+                            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                        ) {
+                            uiManager.toolbarTop.forEach { it.factory.Render(it.context) }
+                            if (uiManager.toolbarBottom.isNotEmpty()) {
+                                Spacer(modifier = Modifier.weight(1f))
+                                uiManager.toolbarBottom.reversed()
+                                    .forEach { it.factory.Render(it.context) }
+                            }
+                        }
+                    }
+
+                    // --- CENTER CONTENT ---
+                    CenterContentWithSidebars(
+                        uiManager = uiManager,
+                        activeTab = activeTab,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            },
+        )
+    } else {
+        Box(modifier = Modifier.fillMaxSize()) {
+            val sidebar = uiManager.leftSidebar
+            if (sidebar != null) {
+                sidebar.factory.Render(sidebar.context)
+            } else {
+                Text(
+                    text = "No content",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+    }
+}

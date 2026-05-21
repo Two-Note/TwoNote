@@ -47,9 +47,9 @@ fun InfoScreen(context: UIContext) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .padding(32.dp)
+                .clip(shape = RoundedCornerShape(size = 16.dp))
+                .background(color = MaterialTheme.colorScheme.surfaceVariant)
+                .padding(all = 32.dp)
         ) {
             Text(
                 text = "TwoNote System Status",

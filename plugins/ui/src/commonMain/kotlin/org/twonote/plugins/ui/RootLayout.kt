@@ -1,25 +1,40 @@
 package org.twonote.plugins.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.twonote.icons.AppSvgIcon
+import org.twonote.icons.IconSize
+import org.twonote.plugins.ui.layout.CompactLayout
+import org.twonote.plugins.ui.layout.ExpandedLayout
+import org.twonote.plugins.ui.layout.LandscapeCompactLayout
 import org.twonote.plugins.ui.theme.TwoNoteTheme
 
+/**
+ * Root composable: applies [TwoNoteTheme] and [Surface], then dispatches to the correct layout
+ * based on measured window dimensions:
+ *
+ * | Condition | Layout |
+ * |---|---|
+ * | width < 600dp | [CompactLayout] |
+ * | width ≥ 600dp **and** height < 480dp | [LandscapeCompactLayout] (phone landscape) |
+ * | width ≥ 600dp **and** height ≥ 480dp | [ExpandedLayout] |
+ *
+ * Layout selection reacts to window size changes via [BoxWithConstraints]. [UIManager.popup]
+ * is rendered as a [ModalBottomSheet] on compact and a [BasicAlertDialog] on wider sizes.
+ *
+ * @param uiManager Shared UI state including theme, popup, and layout slot content.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RootLayout(uiManager: UIManager) {
     val darkTheme = uiManager.darkTheme ?: isSystemInDarkTheme()
@@ -32,62 +47,143 @@ fun RootLayout(uiManager: UIManager) {
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                ) {
-                    // --- LEFT SIDEBAR SLOT ---
-                    if (uiManager.leftSidebar != null) {
-                        val component = uiManager.leftSidebar!!
-                        Box(
-                            modifier = Modifier.width(250.dp).fillMaxHeight().border(1.dp, Color.LightGray)
-                        ) {
-                            component.factory.Render(component.context)
-                        }
-                    }
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val windowSize = WindowSize.basedOnWidth(maxWidth)
+                val isPhoneLandscape = windowSize != WindowSize.COMPACT && maxHeight < 480.dp
+                val screenHeight = maxHeight
 
-                    // --- CENTER SLOT ---
-                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                        // ... Draw Tabs ...
-
-                        // Draw Active Center Content
-                        Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
-                            val activeTab = uiManager.getActiveCenterTab()
-                            if (activeTab != null) {
-                                activeTab.factory.Render(activeTab.context)
-                            } else {
-                                Text("No open files", modifier = Modifier.align(Alignment.Center))
-                            }
-                        }
-                    }
-
-                    // --- RIGHT SIDEBAR SLOT ---
-                    if (uiManager.rightSidebar != null) {
-                        val component = uiManager.rightSidebar!!
-                        Box(
-                            modifier = Modifier.width(250.dp).fillMaxHeight().border(1.dp, Color.LightGray)
-                        ) {
-                            component.factory.Render(component.context)
-                        }
-                    }
+                when {
+                    isPhoneLandscape -> LandscapeCompactLayout(uiManager)
+                    windowSize == WindowSize.COMPACT -> CompactLayout(uiManager)
+                    else -> ExpandedLayout(uiManager)
                 }
 
-                // --- POPUP SLOT ---
-                if (uiManager.popup != null) {
-                    val component = uiManager.popup!!
-                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))) {
-                        Box(modifier = Modifier.align(Alignment.Center).background(MaterialTheme.colorScheme.surface)) {
-                            component.factory.Render(component.context)
+                val component = uiManager.popup
+                if (component != null) {
+                    val title = component.context.payload["title"] as? String
+                    val isShortContent = component.context.payload["shortContent"] as? Boolean ?: false
+
+                    if (windowSize == WindowSize.COMPACT) {
+                        // ModalBottomSheet handles scrim, drag-to-dismiss, insets, and animation
+                        val sheetMaxHeight = screenHeight * if (isShortContent) 0.5f else 0.85f
+                        ModalBottomSheet(
+                            onDismissRequest = { uiManager.popup = null },
+                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                            sheetMaxWidth = Dp.Unspecified,
+                            containerColor = MaterialTheme.colorScheme.surface,
+                        ) {
+                            PopupBottomSheetContent(
+                                title = title,
+                                maxHeight = sheetMaxHeight,
+                            ) {
+                                component.factory.Render(component.context)
+                            }
+                        }
+                    } else {
+                        // BasicAlertDialog handles scrim, dismiss-on-outside-tap, back button, animation
+                        BasicAlertDialog(
+                            onDismissRequest = { uiManager.popup = null },
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .widthIn(min = 280.dp, max = 640.dp)
+                                    .wrapContentHeight(),
+                                shape = MaterialTheme.shapes.large,
+                                tonalElevation = AlertDialogDefaults.TonalElevation,
+                            ) {
+                                Column(
+                                    modifier = Modifier.heightIn(max = screenHeight * 0.8f)
+                                ) {
+                                    if (title != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 24.dp, top = 16.dp, end = 12.dp, bottom = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                text = title,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = AlertDialogDefaults.titleContentColor,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            IconButton(
+                                                onClick = { uiManager.popup = null },
+                                                shape = RoundedCornerShape(20),
+                                                modifier = Modifier.size(IconSize.LARGE_DESKTOP.value),
+                                            ) {
+                                                AppSvgIcon(
+                                                    name = "abort",
+                                                    size = IconSize.MEDIUM,
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f, fill = false)
+                                            .fillMaxWidth()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(
+                                                start = 24.dp,
+                                                end = 24.dp,
+                                                top = if (title == null) 24.dp else 0.dp,
+                                                bottom = 24.dp,
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        component.factory.Render(component.context)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+
+/**
+ * Body of a [ModalBottomSheet] popup for [WindowSize.COMPACT].
+ *
+ * Renders an optional [title] followed by scrollable [content] constrained to [maxHeight].
+ *
+ * @param title Optional header text; omitted when `null`.
+ * @param maxHeight Maximum height of the sheet body in [Dp].
+ * @param content Popup content composable.
+ */
+@Composable
+fun PopupBottomSheetContent(
+    title: String?,
+    maxHeight: Dp,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeight)
+    ) {
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
         }
     }
 }

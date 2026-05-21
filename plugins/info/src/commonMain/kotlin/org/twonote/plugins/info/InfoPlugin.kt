@@ -3,6 +3,7 @@ package org.twonote.plugins.info
 import androidx.compose.runtime.CompositionLocalProvider
 import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.CapabilityVisibility
+import org.twonote.api.CoreUISlots
 import org.twonote.api.LocalAppKernel
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
@@ -24,7 +25,7 @@ class InfoPlugin : Plugin {
     )
 
     override suspend fun load(kernel: TwoNoteKernel) {
-        kernel.registerCapability<Unit, String>("version", CapabilityVisibility.PUBLIC) {
+        kernel.registerCapability<Unit, String>(name = "version", visibility = CapabilityVisibility.PUBLIC) {
             val versionInfo = """
                 Version: ${BuildConfig.APP_VERSION}
                 Branch: ${BuildConfig.GIT_BRANCH}
@@ -38,11 +39,64 @@ class InfoPlugin : Plugin {
             targetNamespace = "org.twonote.ui",
             action = "open",
             payload = mapOf(
-                "slot" to "center",
+                "slot" to CoreUISlots.CENTER,
                 "id" to "twonote-info-tab",
                 "factory" to PluginUIFactory { ctx ->
-                    CompositionLocalProvider(LocalAppKernel provides kernel) {
-                        InfoScreen(ctx)
+                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                        InfoScreen(context = ctx)
+                    }
+                }
+            )
+        )
+        kernel.sendRequest<Boolean>(
+            targetNamespace = "org.twonote.ui",
+            action = "open",
+            payload = mapOf(
+                "slot" to CoreUISlots.CENTER,
+                "id" to "twonote-info-tab-2",
+                "factory" to PluginUIFactory { ctx ->
+                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                        InfoScreen(context = ctx)
+                    }
+                }
+            )
+        )
+        kernel.sendRequest<Boolean>(
+            targetNamespace = "org.twonote.ui",
+            action = "open",
+            payload = mapOf(
+                "slot" to CoreUISlots.POPUP,
+                "id" to "twonote-info-popup",
+                "factory" to PluginUIFactory { ctx ->
+                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                        InfoScreen(context = ctx)
+                    }
+                },
+                "payload" to mapOf("title" to "TwoNote System Status")
+            )
+        )
+        kernel.sendRequest<Boolean>(
+            targetNamespace = "org.twonote.ui",
+            action = "open",
+            payload = mapOf(
+                "slot" to CoreUISlots.LEFT_SIDEBAR,
+                "id" to "twonote-info-tab",
+                "factory" to PluginUIFactory { ctx ->
+                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                        InfoScreen(context = ctx)
+                    }
+                }
+            )
+        )
+        kernel.sendRequest<Boolean>(
+            targetNamespace = "org.twonote.ui",
+            action = "open",
+            payload = mapOf(
+                "slot" to CoreUISlots.RIGHT_SIDEBAR,
+                "id" to "twonote-info-tab",
+                "factory" to PluginUIFactory { ctx ->
+                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                        InfoScreen(context = ctx)
                     }
                 }
             )

@@ -9,25 +9,98 @@ import org.twonote.api.UIContext
 import org.twonote.plugins.ui.theme.AppTheme
 import org.twonote.plugins.ui.theme.Contrast
 
+/**
+ * Active UI component wrapper associating an [id], rendering [factory], and [context].
+ *
+ * Used by [UIManager] to track registered components in various layout slots.
+ *
+ * @property id Unique identifier for this component instance.
+ * @property factory Composable factory that renders the component.
+ * @property context Contextual data passed to the component (e.g., `fileName`, `title`).
+ */
 data class ActiveUIComponent(
     val id: String,
     val factory: PluginUIFactory,
     val context: UIContext
 )
 
+/**
+ * Central state manager for TwoNote's adaptive UI layout system.
+ *
+ * Manages all layout slots (sidebars, toolbars, center tabs, popups), their visibility,
+ * dimensions, and theme configuration. Layouts ([CompactLayout], [LandscapeCompactLayout],
+ * [ExpandedLayout]) observe these properties to render content responsively.
+ *
+ * All mutable properties use Compose state primitives ([mutableStateOf], [mutableStateListOf])
+ * to trigger recomposition when changed.
+ */
 class UIManager {
+    // --- Sidebar slots ---
+
+    /** Left sidebar content component; `null` if no plugin has registered content. */
     var leftSidebar by mutableStateOf<ActiveUIComponent?>(null)
+
+    /** Right sidebar content component; `null` if no plugin has registered content. */
     var rightSidebar by mutableStateOf<ActiveUIComponent?>(null)
+
+    /** Active popup/dialog overlay; rendered as [ModalBottomSheet] (compact) or [BasicAlertDialog] (expanded). */
     var popup by mutableStateOf<ActiveUIComponent?>(null)
 
+    /** Left sidebar width in dp; persists across collapse/expand cycles. */
+    var leftSidebarWidth by mutableStateOf(250f)
+
+    /** Right sidebar width in dp; persists across collapse/expand cycles. */
+    var rightSidebarWidth by mutableStateOf(250f)
+
+    /** Whether the left sidebar is hidden; toggled via toolbar button. */
+    var leftSidebarCollapsed by mutableStateOf(false)
+
+    /** Whether the right sidebar is hidden; defaults to collapsed. */
+    var rightSidebarCollapsed by mutableStateOf(true)
+
+    // --- Toolbar slots ---
+
+    /** Vertical toolbar top section components; rendered below the left-sidebar toggle in [ExpandedLayout]. */
+    val toolbarTop = mutableStateListOf<ActiveUIComponent>()
+
+    /** Vertical toolbar bottom section components; rendered in **reverse** order, pinned to bottom. */
+    val toolbarBottom = mutableStateListOf<ActiveUIComponent>()
+
+    // --- Compact top bar slots ---
+
+    /** Left action slot in [CompactLayout] top bar; typically navigation actions. */
+    val compactTopBarLeft = mutableStateListOf<ActiveUIComponent>()
+
+    /** Right action slot in [CompactLayout] top bar; typically contextual actions. */
+    val compactTopBarRight = mutableStateListOf<ActiveUIComponent>()
+
+    // --- Center tabs ---
+
+    /** All center content tabs; each tab represents a document or view. */
     val centerTabs = mutableStateListOf<ActiveUIComponent>()
+
+    /** ID of the currently active center tab; `null` when no tabs are open. */
     var activeTabId by mutableStateOf<String?>(null)
 
+    /** Display name of the active file/document; shown in top bars across layouts. */
+    var activeFileName by mutableStateOf<String?>(null)
+
+    // --- Theme ---
+
+    /** Active color scheme; see [AppTheme] for available themes. */
     var appTheme by mutableStateOf(AppTheme.DHBW)
-    var darkTheme by mutableStateOf<Boolean?>(null) // null = follow system
+
+    /** Dark mode override; `null` follows system preference, `true`/`false` forces light/dark. */
+    var darkTheme by mutableStateOf<Boolean?>(null)
+
+    /** Contrast level for accessibility; see [Contrast]. */
     var contrast by mutableStateOf(Contrast.STANDARD)
 
-    fun getActiveCenterTab(): ActiveUIComponent? {
-        return centerTabs.find { it.id == activeTabId }
-    }
+    /**
+     * Returns the active center tab component, or `null` if [activeTabId] is unset or not found.
+     *
+     * @return The [ActiveUIComponent] matching [activeTabId], or `null`.
+     */
+    fun getActiveCenterTab(): ActiveUIComponent? =
+        centerTabs.find { it.id == activeTabId }
 }
