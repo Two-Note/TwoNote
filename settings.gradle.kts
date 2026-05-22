@@ -47,3 +47,4 @@ include(":plugins:info")
 include(":plugins:io")
 
 include(":icons")
+include("components")
