@@ -98,17 +98,21 @@ private fun DragHandle(
             .width(HANDLE_WIDTH_DP.dp)
             .fillMaxHeight()
             .then(
-                if (showBorder) Modifier.drawBehind {
-                    drawLine(
-                        color = borderColor,
-                        start = Offset(size.width / 2f, 0f),
-                        end = Offset(size.width / 2f, size.height),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                } else Modifier
+                other = if (showBorder) {
+                    Modifier.drawBehind {
+                        drawLine(
+                            color = borderColor,
+                            start = Offset(x = size.width / 2f, y = 0f),
+                            end = Offset(x = size.width / 2f, y = size.height),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    }
+                } else {
+                    Modifier
+                }
             )
             .pointerHoverIcon(resizeCursor())
-            .pointerInput(side) {
+            .pointerInput(key1 = side) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
                     val delta = if (side == SidebarSide.LEFT) dragAmount.x else -dragAmount.x
@@ -128,18 +132,19 @@ private fun DragHandle(
 @Composable
 private fun TabBar(uiManager: UIManager) {
     val tabs = uiManager.centerTabs
+    if (tabs.isEmpty()) return
     val activeTabId = uiManager.activeTabId
-    val selectedIndex = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(0)
+    val selectedIndex = tabs.indexOfFirst { it.id == activeTabId }.coerceAtLeast(minimumValue = 0)
 
     BoxWithConstraints(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
-        val tabCount = tabs.size.coerceAtLeast(1)
+        val tabCount = tabs.size.coerceAtLeast(minimumValue = 1)
         // Reserve space for the + button and sidebar toggle (each 36.dp)
         val tabAreaWidth = maxWidth - 36.dp * 2
         val tabWidth: Dp = (tabAreaWidth / tabCount).coerceIn(TAB_MIN_WIDTH, TAB_MAX_WIDTH)
         // Never exceed tabAreaWidth so the + and sidebar buttons are never pushed off-screen
-        val tabRowWidth = (tabWidth * tabCount).coerceAtMost(tabAreaWidth)
+        val tabRowWidth = (tabWidth * tabCount).coerceAtMost(maximumValue = tabAreaWidth)
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -172,9 +177,11 @@ private fun TabBar(uiManager: UIManager) {
                             .widthIn(min = 80.dp, max = tabWidth)
                             .hoverable(interactionSource)
                             .background(
-                                if (isHovered && !isActive)
+                                color = if (isHovered && !isActive) {
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
-                                else Color.Transparent
+                                } else {
+                                    Color.Transparent
+                                }
                             ),
                         selectedContentColor = MaterialTheme.colorScheme.onSurface,
                         unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -186,7 +193,9 @@ private fun TabBar(uiManager: UIManager) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = tab.context.payload["fileName"] as? String ?: tab.id,
+                                text = tab.context.payload["fileName"] as? String
+                                    ?: tab.context.payload["pluginName"] as? String
+                                    ?: tab.id,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -195,14 +204,14 @@ private fun TabBar(uiManager: UIManager) {
                             IconButton(
                                 onClick = {
                                     val idx = uiManager.centerTabs.indexOf(tab)
-                                    uiManager.centerTabs.remove(tab)
+                                    uiManager.centerTabs.remove(element = tab)
                                     if (tab.id == uiManager.activeTabId) {
                                         uiManager.activeTabId = uiManager.centerTabs.getOrNull(
-                                            (idx - 1).coerceAtLeast(0)
+                                            index = (idx - 1).coerceAtLeast(minimumValue = 0)
                                         )?.id
                                     }
                                 },
-                                shape = RoundedCornerShape(20),
+                                shape = RoundedCornerShape(percent = 20),
                                 modifier = Modifier.size(18.dp),
                                 colors = IconButtonDefaults.iconButtonColors(
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -223,32 +232,13 @@ private fun TabBar(uiManager: UIManager) {
                 }
             }
 
-            VerticalDivider(
-                modifier = Modifier.height(20.dp).padding(start = 4.dp),
-                color = MaterialTheme.colorScheme.outlineVariant,
-                thickness = 1.dp,
-            )
-
-            // New tab button — sits immediately after the last tab
-            IconButton(
-                onClick = { /* TODO: open new tab */ },
-                shape = RoundedCornerShape(20),
-                modifier = Modifier.size(36.dp),
-            ) {
-                AppSvgIcon(
-                    name = "plus",
-                    size = IconSize.MEDIUM,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
             // Flexible space separates the tab group from the sidebar toggle
             Spacer(modifier = Modifier.weight(1f))
 
             // Right sidebar toggle — pinned to the far right
             IconButton(
                 onClick = { uiManager.rightSidebarCollapsed = !uiManager.rightSidebarCollapsed },
-                shape = RoundedCornerShape(20),
+                shape = RoundedCornerShape(percent = 20),
                 modifier = Modifier.size(36.dp),
             ) {
                 val iconName = if (uiManager.rightSidebarCollapsed) "panelRightOpen" else "panelRightClose"
@@ -306,14 +296,14 @@ fun ExpandedLayout(uiManager: UIManager) {
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(48.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .background(color = MaterialTheme.colorScheme.surfaceVariant)
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 IconButton(
                     onClick = { uiManager.leftSidebarCollapsed = !uiManager.leftSidebarCollapsed },
-                    shape = RoundedCornerShape(20),
+                    shape = RoundedCornerShape(percent = 20),
                     modifier = Modifier.size(36.dp),
                 ) {
                     val iconName = if (uiManager.leftSidebarCollapsed) "panelLeftOpen" else "panelLeftClose"
@@ -332,7 +322,7 @@ fun ExpandedLayout(uiManager: UIManager) {
             // --- CENTER ---
             Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
                 TabBar(uiManager)
-                Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
+                Box(modifier = Modifier.fillMaxSize().padding(all = 8.dp)) {
                     val activeTab = uiManager.getActiveCenterTab()
                     if (activeTab != null) {
                         activeTab.factory.Render(activeTab.context)
