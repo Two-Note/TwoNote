@@ -11,9 +11,19 @@ fun initAndroidEnv(context: Context) {
     androidRoot = context.filesDir.absolutePath.toPath() / "twonote"
 }
 
-actual val HostEnv: HostEnvironment = object : HostEnvironment {
-    override val rootDir: Path
-        get() = androidRoot ?: error("HostEnv not initialized! Call initAndroidEnv(context) in your Activity/App.")
-}
+/**
+ * Testing only — do not use outside unit tests.
+ *
+ * Overrides [HostEnvironment.rootDir] without requiring [initAndroidEnv].
+ * When set, [rootDir] returns this value instead of [androidRoot].
+ */
+var __androidRootTestOnly: Path? = null
 
-actual val DefaultFileSystem: FileSystem = FileSystem.SYSTEM
+actual object FileSystemProvider {
+    actual val hostEnv: HostEnvironment = object : HostEnvironment {
+        override val rootDir: Path
+            get() = __androidRootTestOnly ?: (androidRoot
+                ?: error("HostEnv not initialized! Call initAndroidEnv(context) in your Activity/App."))
+    }
+    actual val fileSystem: FileSystem = FileSystem.SYSTEM
+}

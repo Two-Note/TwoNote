@@ -16,6 +16,7 @@ Thumbs.db
 captures
 .externalNativeBuild
 .cxx
+.env
 hs_err_pid*
 replay_pid*
 *.hprof

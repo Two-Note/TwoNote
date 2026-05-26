@@ -19,6 +19,11 @@ import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.api.extensions.registerCapability
+import org.twonote.api.existsAsync
+import org.twonote.api.readAsync
+import org.twonote.api.writeAsync
+import org.twonote.api.deleteAsync
+import org.twonote.api.listAsync
 
 @Serializable
 data class WorkspaceConfig(
@@ -42,18 +47,18 @@ class IOPlugin: Plugin {
         val json = Json { ignoreUnknownKeys = true }
         val workspaceConfigPath = HostEnv.globalDir / "workspace.json"
 
-        fun readWorkspaceConfig(): WorkspaceConfig {
-            return if (fs.exists(workspaceConfigPath)) {
-                val content = fs.read(workspaceConfigPath) { readUtf8() }
+        suspend fun readWorkspaceConfig(): WorkspaceConfig {
+            return if (fs.existsAsync(workspaceConfigPath)) {
+                val content = fs.readAsync(workspaceConfigPath).decodeToString()
                 json.decodeFromString<WorkspaceConfig>(content)
             } else {
                 WorkspaceConfig()
             }
         }
 
-        fun writeWorkspaceConfig(config: WorkspaceConfig) {
+        suspend fun writeWorkspaceConfig(config: WorkspaceConfig) {
             val content = json.encodeToString(config)
-            fs.write(workspaceConfigPath) { writeUtf8(content) }
+            fs.writeAsync(workspaceConfigPath, content.encodeToByteArray())
         }
 
         // ==========================================
@@ -110,15 +115,15 @@ class IOPlugin: Plugin {
         // ==========================================
 
         kernel.registerCapability<FileOperation, List<String>>("global.list", CapabilityVisibility.PROTECTED) { req ->
-            fs.list(resolveGlobalPath(req.path)).map { it.name }
+            fs.listAsync(resolveGlobalPath(req.path)).map { it.name }
         }
 
         kernel.registerCapability<FileOperation, String>("global.read", CapabilityVisibility.PROTECTED) { req ->
-            fs.read(resolveGlobalPath(req.path)) { readUtf8() }
+            fs.readAsync(resolveGlobalPath(req.path)).decodeToString()
         }
 
         kernel.registerCapability<FileWriteRequest, Unit>("global.write", CapabilityVisibility.PROTECTED) { req ->
-            fs.write(resolveGlobalPath(req.path)) { writeUtf8(req.content) }
+            fs.writeAsync(resolveGlobalPath(req.path), req.content.encodeToByteArray())
         }
 
         kernel.registerCapability<FileRenameRequest, Unit>("global.rename", CapabilityVisibility.PROTECTED) { req ->
@@ -128,7 +133,7 @@ class IOPlugin: Plugin {
         }
 
         kernel.registerCapability<FileOperation, Unit>("global.delete", CapabilityVisibility.PROTECTED) { req ->
-            fs.delete(resolveGlobalPath(req.path))
+            fs.deleteAsync(resolveGlobalPath(req.path))
         }
 
         // ==========================================
@@ -137,19 +142,19 @@ class IOPlugin: Plugin {
 
         kernel.registerCapability<FileOperation, List<String>>("workspace.list", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "list") { target ->
-                fs.list(target).map { it.name }
+                fs.listAsync(target).map { it.name }
             }
         }
 
         kernel.registerCapability<FileOperation, String>("workspace.read", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "read") { target ->
-                fs.read(target) { readUtf8() }
+                fs.readAsync(target).decodeToString()
             }
         }
 
         kernel.registerCapability<FileWriteRequest, Unit>("workspace.write", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "write") { target ->
-                fs.write(target) { writeUtf8(req.content) }
+                fs.writeAsync(target, req.content.encodeToByteArray())
             }
         }
 
@@ -168,7 +173,7 @@ class IOPlugin: Plugin {
 
         kernel.registerCapability<FileOperation, Unit>("workspace.delete", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "delete") { target ->
-                fs.delete(target)
+                fs.deleteAsync(target)
             }
         }
 

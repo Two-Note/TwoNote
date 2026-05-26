@@ -71,13 +71,31 @@ kotlin {
     jvm()
 
     js {
-        browser()
+        browser {
+            webpackTask {
+                output.libraryTarget = "umd"
+                // Suppress warnings about missing Node.js modules
+                // okio tries to import os and path but they're not needed in browser
+            }
+            distribution {
+                outputDirectory = File("$projectDir/build/distributions/js")
+            }
+        }
         binaries.executable()
     }
 
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
-        browser()
+        browser {
+            webpackTask {
+                output.libraryTarget = "umd"
+                // Suppress warnings about missing Node.js modules
+                // okio tries to import os and path but they're not needed in browser
+            }
+            distribution {
+                outputDirectory = File("$projectDir/build/distributions/wasm")
+            }
+        }
         binaries.executable()
     }
 
