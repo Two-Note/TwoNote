@@ -1,0 +1,42 @@
+package org.twonote.api
+import okio.FileSystem
+import okio.Path
+actual suspend fun FileSystem.readAsync(path: Path): ByteArray {
+    return if (this is OpfsFileSystem) {
+        this.readAsync(path)
+    } else {
+        read(path) { readByteArray() }
+    }
+}
+actual suspend fun FileSystem.writeAsync(path: Path, data: ByteArray) {
+    if (this is OpfsFileSystem) {
+        this.writeAsync(path, data)
+    } else {
+        write(path) { write(data) }
+    }
+}
+actual suspend fun FileSystem.existsAsync(path: Path): Boolean {
+    return if (this is OpfsFileSystem) {
+        this.existsAsync(path)
+    } else {
+        try {
+            exists(path)
+        } catch(e: Exception) {
+            false
+        }
+    }
+}
+actual suspend fun FileSystem.deleteAsync(path: Path) {
+    if (this is OpfsFileSystem) {
+        this.deleteAsync(path)
+    } else {
+        delete(path)
+    }
+}
+actual suspend fun FileSystem.listAsync(path: Path): List<Path> {
+    return try {
+        list(path)
+    } catch (e: UnsupportedOperationException) {
+        emptyList()
+    }
+}

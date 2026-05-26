@@ -36,29 +36,47 @@ interface HostEnvironment {
      * The host application's kernel should call this exactly once during the early
      * boot phase, *before* any plugins are loaded, to guarantee the sandbox exists.
      *
-     * @param fs The file system implementation to use (defaults to [DefaultFileSystem]).
+     * @param fs The file system implementation to use (defaults to [FileSystemProvider.fileSystem]).
      */
-    fun ensureDirectoriesExist(fs: FileSystem = DefaultFileSystem) {
-        fs.createDirectories(rootDir)
-        fs.createDirectories(defaultWorkspaceDir)
-        fs.createDirectories(globalDir)
+    fun ensureDirectoriesExist(fs: FileSystem? = null) {
+        val fileSystem = fs ?: FileSystemProvider.fileSystem
+        fileSystem.createDirectories(rootDir)
+        fileSystem.createDirectories(defaultWorkspaceDir)
+        fileSystem.createDirectories(globalDir)
     }
 }
 
 /**
- * The platform-specific singleton instance of the [HostEnvironment].
+ * Provides platform-specific file system implementations.
  *
- * Each target platform (e.g., `androidMain`, `iosMain`, `jvmMain`) must provide an
- * `actual` implementation of this variable, mapping [HostEnvironment.rootDir] to
- * the appropriate OS-level application folder (like `Context.filesDir` on Android).
+ * Each target platform must provide an `actual` implementation of this interface.
+ * For most platforms (Android, iOS, Desktop), this will use the native file system.
+ * For web, this can provide an OPFS-based implementation instead.
  */
-expect val HostEnv: HostEnvironment
+expect object FileSystemProvider {
+    /**
+     * The platform-specific singleton instance of the [HostEnvironment].
+     *
+     * Maps [HostEnvironment.rootDir] to the appropriate OS-level application folder
+     * (like `Context.filesDir` on Android, or OPFS root on web).
+     */
+    val hostEnv: HostEnvironment
+
+    /**
+     * The platform-specific default file system implementation.
+     *
+     * Typically maps to `FileSystem.SYSTEM` on native platforms, but can be
+     * an OPFS-based implementation on web, or a mock for testing.
+     */
+    val fileSystem: FileSystem
+}
 
 /**
- * The platform-specific default file system implementation.
- *
- * Each target platform must provide an `actual` implementation. Typically, this
- * will map directly to `FileSystem.SYSTEM` in the platform modules, but it is
- * abstracted here to allow for easily injecting mock file systems during testing.
+ * Convenience property to access the current [HostEnvironment].
  */
-expect val DefaultFileSystem: FileSystem
+val HostEnv: HostEnvironment get() = FileSystemProvider.hostEnv
+
+/**
+ * Convenience property to access the current default [FileSystem].
+ */
+val DefaultFileSystem: FileSystem get() = FileSystemProvider.fileSystem
