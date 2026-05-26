@@ -78,7 +78,25 @@ class UIPlugin : Plugin {
             @Suppress("UNCHECKED_CAST")
             val pluginPayload = payload["payload"] as? Map<String, Any> ?: emptyMap()
 
-            val component = ActiveUIComponent(id, factory, UIContext(pluginPayload))
+            // Get the caller's plugin name for use as tab title fallback
+            val callerPluginName = try {
+                kernel.sendRequest<PluginMeta>(
+                    targetNamespace = "org.twonote.system",
+                    action = "get_plugin_meta",
+                    payload = this@registerCapability.callerNamespace
+                ).getOrNull()?.name
+            } catch (e: Exception) {
+                null
+            }
+
+            // Enrich the payload with plugin name if no fileName is provided
+            val enrichedPayload = if (pluginPayload["fileName"] == null && callerPluginName != null) {
+                pluginPayload + ("pluginName" to callerPluginName)
+            } else {
+                pluginPayload
+            }
+
+            val component = ActiveUIComponent(id, factory, UIContext(enrichedPayload))
 
             when (slot) {
                 CoreUISlots.LEFT_SIDEBAR -> uiManager.leftSidebar = component
@@ -93,7 +111,9 @@ class UIPlugin : Plugin {
                         uiManager.centerTabs.add(component)
                     }
                     uiManager.activeTabId = id
-                    uiManager.activeFileName = (pluginPayload["fileName"] as? String) ?: id
+                    uiManager.activeFileName = (enrichedPayload["fileName"] as? String)
+                        ?: (enrichedPayload["pluginName"] as? String)
+                        ?: id
                 }
             }
 
