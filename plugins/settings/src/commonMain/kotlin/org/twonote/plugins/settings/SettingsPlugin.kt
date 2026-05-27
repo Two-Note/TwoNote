@@ -13,7 +13,8 @@ class SettingsPlugin : Plugin {
         name = "Settings",
         description = "Persistent global and workspace settings with encrypted secrets",
         namespace = "org.twonote.settings",
-        version = "2.0.0",
+        version = "1.0.0",
+        dependencies = listOf("org.twonote.io@^1.0.0"),
         capabilities = listOf(
             "org.twonote.io.global.*",
             "org.twonote.io.workspace.*",
