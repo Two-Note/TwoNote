@@ -34,9 +34,9 @@ actual suspend fun FileSystem.deleteAsync(path: Path) {
     }
 }
 actual suspend fun FileSystem.listAsync(path: Path): List<Path> {
-    return try {
-        list(path)
-    } catch (e: UnsupportedOperationException) {
-        emptyList()
+     if (this is OpfsFileSystem) {
+        return this.listAsync(path)
+    } else {
+        return list(path)
     }
 }
