@@ -1,10 +1,12 @@
 package org.twonote.api
 import kotlinx.browser.window
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okio.Buffer
 import okio.FileHandle
 import okio.FileSystem
 import okio.Path
+import okio.Path.Companion.toPath
 import okio.Sink
 import okio.Source
 import okio.Timeout
@@ -19,16 +21,33 @@ class OpfsFileSystem : FileSystem() {
     private val worker = Worker("file_worker.js")
     private var messageIdCounter = 0
 
+    private val initDeferred = CompletableDeferred<Unit>()
+
     init {
         val initId = ++messageIdCounter
         val msg = js("{}")
         msg.id = initId
         msg.type = "INIT"
+
+        var actualListener: ((dynamic) -> Unit)? = null
+        actualListener = { e: dynamic ->
+            if (e.data.id == initId) {
+                worker.removeEventListener("message", actualListener)
+                if (e.data.error != null) {
+                    initDeferred.completeExceptionally(Exception(e.data.error as String))
+                } else {
+                    initDeferred.complete(Unit)
+                }
+            }
+        }
+
+        worker.addEventListener("message", actualListener)
         worker.postMessage(msg)
     }
 
-    private suspend fun sendMessageAndAwaitResponse(messageType: String, messagePath: String = "", messageData: dynamic = null): dynamic =
-        suspendCancellableCoroutine { continuation ->
+    private suspend fun sendMessageAndAwaitResponse(messageType: String, messagePath: String = "", messageData: dynamic = null): dynamic {
+        initDeferred.await()
+        return suspendCancellableCoroutine { continuation ->
             val id = ++messageIdCounter
             val msg = js("{}")
             msg.id = id
@@ -46,7 +65,7 @@ class OpfsFileSystem : FileSystem() {
                 }
             }
             var actualListener: ((dynamic) -> Unit)? = null
-            actualListener = { e: dynamic -> 
+            actualListener = { e: dynamic ->
                 if (e.data.id == id) {
                     worker.removeEventListener("message", actualListener)
                     listener(e)
@@ -55,6 +74,8 @@ class OpfsFileSystem : FileSystem() {
             worker.addEventListener("message", actualListener)
             worker.postMessage(msg)
         }
+    }
+
     suspend fun readAsync(path: Path): ByteArray {
         val response = sendMessageAndAwaitResponse("READ", path.toString())
         val u8array = response.data.unsafeCast<Uint8Array>()
@@ -70,6 +91,13 @@ class OpfsFileSystem : FileSystem() {
     }
     suspend fun deleteAsync(path: Path) {
         sendMessageAndAwaitResponse("DELETE", path.toString())
+    }
+    suspend fun listAsync(dir: Path): List<Path> {
+        val response = sendMessageAndAwaitResponse("LIST", dir.toString())
+
+        val filesArray = response.list.unsafeCast<Array<String>>()
+
+        return filesArray.map { it.toPath() }
     }
     override fun canonicalize(path: Path): Path = path
     override fun source(file: Path): Source = 

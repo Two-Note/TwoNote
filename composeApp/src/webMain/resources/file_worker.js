@@ -86,6 +86,23 @@ self.onmessage = async (event) => {
                 self.postMessage({ id, exists });
                 break;
 
+            case 'LIST':
+                if (!root) {
+                    throw new Error('OPFS not initialized');
+                }
+                const pathParts = path.split('/').filter(p => p);
+                let currentDir = root;
+                for (const part of pathParts) {
+                    currentDir = await currentDir.getDirectoryHandle(part);
+                }
+
+                const list = [];
+                for await (const [name, handle] of currentDir.entries()) {
+                    list.push(name);
+                }
+                self.postMessage({ id, list });
+                break;
+
             default:
                 throw new Error(`Unknown message type: ${type}`);
         }
