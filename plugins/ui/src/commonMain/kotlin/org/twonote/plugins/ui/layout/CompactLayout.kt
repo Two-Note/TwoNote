@@ -137,10 +137,19 @@ fun CompactLayout(uiManager: UIManager) {
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        uiManager.toolbarTop.forEach { component ->
-                            component.factory.Render(component.context)
+                        if (uiManager.leftSidebarCollapsed) {
+                            uiManager.toolbarTop.forEach { component ->
+                                component.factory.Render(component.context)
+                            }
+                        }
+                        else {
+                            uiManager.toolbarBottom.forEach { component ->
+                                component.factory.Render(component.context)
+                            }
                         }
                     }
+
+
                 }
             }
         )

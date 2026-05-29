@@ -35,6 +35,9 @@ data class ActiveUIComponent(
  * to trigger recomposition when changed.
  */
 class UIManager {
+    /** Current window size class; set by [RootLayout] based on measured dimensions. */
+    var windowSize by mutableStateOf(WindowSize.EXPANDED)
+
     // --- Sidebar slots ---
 
     /** Left sidebar content component; `null` if no plugin has registered content. */

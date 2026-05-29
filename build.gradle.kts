@@ -65,4 +65,5 @@ dependencies {
     dokka(project(":components"))
     dokka(project(":icons"))
     dokka(project(":plugins:settings"))
+    dokka(project(":plugins:calendar"))
 }

@@ -45,6 +45,7 @@ include(":plugins:ui")
 include(":plugins:settings")
 include(":plugins:info")
 include(":plugins:io")
+include(":plugins:calendar")
 
 include(":icons")
 include("components")

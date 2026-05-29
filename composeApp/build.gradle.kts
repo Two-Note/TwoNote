@@ -111,6 +111,7 @@ kotlin {
             implementation(project(":plugins:settings"))
             implementation(project(":plugins:info"))
             implementation(project(":plugins:io"))
+            implementation(project(":plugins:calendar"))
 
             implementation(project(":icons"))
 

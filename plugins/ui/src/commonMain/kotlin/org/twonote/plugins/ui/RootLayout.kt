@@ -48,7 +48,7 @@ fun RootLayout(uiManager: UIManager) {
             color = MaterialTheme.colorScheme.background
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val windowSize = WindowSize.basedOnWidth(maxWidth)
+                val windowSize = WindowSize.basedOnWidth(maxWidth).also { uiManager.windowSize = it }
                 val isPhoneLandscape = windowSize != WindowSize.COMPACT && maxHeight < 480.dp
                 val screenHeight = maxHeight
 

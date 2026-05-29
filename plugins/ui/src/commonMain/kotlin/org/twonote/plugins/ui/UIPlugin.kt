@@ -51,19 +51,6 @@ class UIPlugin : Plugin {
     override suspend fun load(kernel: TwoNoteKernel) {
         val uiManager = UIManager()
 
-        // Example toolbar components — replace with real plugin contributions
-        uiManager.toolbarTop.add(ActiveUIComponent("toolbar-top-example", PluginUIFactory {
-            val onSurface = MaterialTheme.colorScheme.onSurfaceVariant
-            AppSvgIcon(name = "pen", size = IconSize.LARGE_DESKTOP, tint = onSurface)
-        }, UIContext()))
-
-        uiManager.toolbarBottom.add(ActiveUIComponent("toolbar-bottom-example", PluginUIFactory {
-            Text("T")
-        }, UIContext()))
-        uiManager.toolbarBottom.add(ActiveUIComponent("toolbar-bottom-example-2", PluginUIFactory {
-            Text("T")
-        }, UIContext()))
-
         kernel.registerCapability<Map<String, Any>, Boolean>("open", CapabilityVisibility.PROTECTED) { payloadRaw ->
             val payload = payloadRaw as? Map<*, *>
                 ?: throw IllegalArgumentException("Payload must be a Map.")
@@ -114,6 +101,10 @@ class UIPlugin : Plugin {
                     uiManager.activeFileName = (enrichedPayload["fileName"] as? String)
                         ?: (enrichedPayload["pluginName"] as? String)
                         ?: id
+                    if (uiManager.windowSize == WindowSize.COMPACT) {
+                        uiManager.leftSidebarCollapsed = true
+                        uiManager.rightSidebarCollapsed = true
+                    }
                 }
             }
 
