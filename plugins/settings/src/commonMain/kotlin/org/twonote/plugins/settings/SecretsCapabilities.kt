@@ -60,13 +60,13 @@ internal suspend fun TwoNoteKernel.registerSecretsCapabilities() {
         return key
     }
 
-    fun encodeSecretsValue(value: Any?, key: ByteArray): String {
+    suspend fun encodeSecretsValue(value: Any?, key: ByteArray): String {
         val plaintext = value.toJsonElement().toString().encodeToByteArray()
         val encrypted = SecretsCrypto.encrypt(plaintext, key)
         return encrypted.toByteString().base64()
     }
 
-    fun decodeSecretsValue(encoded: String, key: ByteArray): Any? {
+    suspend fun decodeSecretsValue(encoded: String, key: ByteArray): Any? {
         val encrypted = encoded.decodeBase64()?.toByteArray()
             ?: throw IllegalStateException("Invalid Base64 in secrets file")
         val plaintext = SecretsCrypto.decrypt(encrypted, key)

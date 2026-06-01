@@ -1,0 +1,40 @@
+
+name: twonote
+
+include:
+  - server_dev.yml
+
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+    image: twonote-backend:local
+    ports:
+      - "${BACKEND_PORT:-8081}:8081"
+    environment:
+      KTOR_ENV: production
+      OIDC_ISSUER: http://oidc-mock:8080/default
+      OIDC_EXTERNAL_ISSUER: http://localhost:${OIDC_PORT:-8080}/default
+      OIDC_CLIENT_ID: "twonote-dev"
+      OIDC_REDIRECT_URI: http://localhost:8080/default
+    depends_on:
+      oidc-mock:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Override the nginx service from server_dev.yml to use the infra nginx
+  # config (routes /api/ to the backend container instead of the host).
+  nginx:
+    volumes:
+      - ./nginx/nginx_frontend_dev.conf:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost/api/auth/config"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+

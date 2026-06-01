@@ -3,10 +3,14 @@ package org.twonote.kernel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.twonote.api.CapabilityVisibility
+import org.twonote.api.RequestContext
 import org.twonote.api.models.LogLevel
 import org.twonote.api.models.LogRequest
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
+import org.twonote.api.intents.PluginIntent
+
+import org.twonote.api.intents.parsePluginIntent
 
 /**
  * The central orchestrator responsible for the plugin lifecycle and dependency resolution.
@@ -21,6 +25,9 @@ import org.twonote.api.plugin.PluginMeta
  * - **Sandboxing:** Instantiates a [NamespacedTwoNoteKernel] for every plugin to enforce security.
  * - **Dynamic Loading:** Allows new plugins to be injected into the system at runtime.
  * - **System Capabilities:** Exposes meta-information about the ecosystem via the `"org.twonote.system"` namespace.
+ * - **Intent Dispatch:** Routes platform intents (deep links, OAuth callbacks) to plugins.
+ *   A plugin receives intents by registering a `handle_intent` capability
+ *   (use `registerIntentHandler()` during [Plugin.load]).
  */
 class PluginManager(
     private val kernel: CoreTwoNoteKernel
@@ -83,10 +90,24 @@ class PluginManager(
             ownerNamespace = "org.twonote.system",
             inputType = Plugin::class,
             outputType = String::class
-        ) { plugin ->
-            loadDynamicPlugin(plugin as Plugin)
+        ) { payload ->
+            val plugin = payload as? Plugin
+                ?: return@registerCapabilityInternal "Invalid plugin payload."
+
+            loadDynamicPlugin(plugin)
 
             "Plugin ${plugin.metadata.namespace} queued for boot."
+        }
+
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.dispatch_intent",
+            visibility = CapabilityVisibility.PUBLIC,
+            ownerNamespace = "org.twonote.system",
+            inputType = String::class,
+            outputType = Boolean::class,
+        ) { payload ->
+            val rawUri = payload as? String ?: return@registerCapabilityInternal false
+            dispatchIntent(rawUri)
         }
 
         discoveredPlugins.forEach { plugin ->
@@ -109,6 +130,48 @@ class PluginManager(
         evaluateAndBoot(safePlugin.metadata.namespace)
     }
 
+
+    /**
+     * Routes a platform intent (deep link, OAuth callback) to the correct plugin.
+     *
+     * The raw URI is parsed via [parsePluginIntent] to extract the target namespace.
+     * If the target plugin has registered a `handle_intent` capability (via
+     * `registerIntentHandler()` in its [Plugin.load] method), the intent is
+     * dispatched to it. Otherwise an `org.twonote.system.intent.unhandled` event
+     * is published.
+     *
+     * Plugins that want to receive intents **must** call `registerIntentHandler()`
+     * during their [Plugin.load] phase. There is no automatic opt-in via [PluginMeta].
+     */
+    suspend fun dispatchIntent(rawUri: String): Boolean {
+        val intent = parsePluginIntent(rawUri)
+
+        val targetPlugin = resolveTargetPlugin(intent) ?: run {
+            kernel.publishEvent("org.twonote.system.intent.unhandled", intent)
+            return false
+        }
+
+        kernel.getRegistration("${targetPlugin.namespace}.handle_intent") ?: run {
+            kernel.publishEvent("org.twonote.system.intent.unhandled", intent)
+            return false
+        }
+
+        val handled = kernel.dispatchRequest<Boolean>(
+            targetNamespace = targetPlugin.namespace,
+            action = "handle_intent",
+            context = RequestContext("org.twonote.system"),
+            payload = intent,
+            expectedResultType = Boolean::class,
+        )
+
+        if (handled) {
+            kernel.publishEvent("org.twonote.system.intent.handled", intent)
+        } else {
+            kernel.publishEvent("org.twonote.system.intent.unhandled", intent)
+        }
+
+        return handled
+    }
     /**
      * Prepares a plugin for the ecosystem by creating its security sandbox.
      *
@@ -204,5 +267,13 @@ class PluginManager(
             plugins.filterValues { it.state == PluginState.REGISTERED }.keys.toList()
         }
         pendingNamespaces.forEach { evaluateAndBoot(it) }
+    }
+
+    private suspend fun resolveTargetPlugin(intent: PluginIntent): PluginMeta? {
+        val namespace = intent.targetPlugin?.lowercase() ?: return null
+
+        return managerMutex.withLock {
+            plugins[namespace]?.metadata
+        }
     }
 }

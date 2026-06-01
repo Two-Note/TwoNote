@@ -34,8 +34,8 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.kotlinx.datetime)
             implementation(libs.kizitonwose.calendar)
-            implementation(libs.ktor.clientCore)
-            implementation(libs.ktor.clientCio)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.cio)
         }
     }
 }

@@ -11,6 +11,7 @@ xcuserdata
 !src/**/build/
 local.properties
 .idea
+.run/
 .DS_Store
 Thumbs.db
 captures

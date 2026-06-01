@@ -12,11 +12,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import kotlinx.coroutines.launch
 
 import org.twonote.api.CapabilityVisibility
+import org.twonote.api.HostEnv
 import org.twonote.api.PluginUIFactory
 import org.twonote.api.UIContext
 import org.twonote.api.extensions.registerCapability
-import org.twonote.api.HostEnv
-
 import org.twonote.generated.GeneratedPluginManifest
 
 import org.twonote.api.FileSystemProvider
@@ -28,6 +27,8 @@ import org.twonote.kernel.logging.FileLogger
 import org.twonote.kernel.logging.CompositeLogger
 import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.PluginManager
+import org.twonote.shared.intents.AppIntentBridge
+import org.twonote.twonote.intents.installBrowserIntentHandling
 
 @Preview(
     uiMode = 0x20, // Dark mode
@@ -95,9 +96,15 @@ fun App() {
             }
         }
 
-        kernel.kernelScope.launch {
-            pluginManager.start(manifest.getPlugins())
-            kernel.publishEvent("org.twonote.system.booted", emptyMap<String, Any>())
+
+        installBrowserIntentHandling(kernel)
+
+        pluginManager.start(manifest.getPlugins())
+        kernel.publishEvent("org.twonote.system.booted", Unit)
+
+
+        AppIntentBridge.installDispatchHandler(kernel.kernelScope) { rawUri ->
+            pluginManager.dispatchIntent(rawUri)
         }
     }
 

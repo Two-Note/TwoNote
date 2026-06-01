@@ -4,6 +4,10 @@ import org.twonote.api.CapabilityVisibility
 import org.twonote.api.RequestContext
 import org.twonote.api.TwoNoteKernel
 
+import org.twonote.api.intents.PluginIntent
+import org.twonote.api.intents.BrowserIntentCapability
+import org.twonote.api.intents.OpenBrowserWithRedirectRequest
+
 /**
  * Exposes a typed function as an RPC capability to the rest of the ecosystem.
  *
@@ -77,4 +81,47 @@ suspend inline fun <reified R : Any> TwoNoteKernel.sendRequest(
     payload: Any
 ): Result<R> {
     return sendRequestInternal(targetNamespace, action, payload, R::class)
+}
+
+
+/**
+ * Registers this plugin as a handler for incoming platform intents.
+ *
+ * Must be called during [Plugin.load] if the plugin wants to receive deep links
+ * or OAuth redirects. Intents are delivered by [org.twonote.kernel.PluginManager.dispatchIntent].
+ *
+ * Can only be registered once per plugin. Registering twice will overwrite the first one
+ * Example:
+ * ```kotlin
+ * override suspend fun load(kernel: TwoNoteKernel) {
+ *     kernel.registerIntentHandler { intent ->
+ *         // handle the intent
+ *         true
+ *     }
+ * }
+ * ```
+ */
+suspend fun TwoNoteKernel.registerIntentHandler(
+    handler: suspend RequestContext.(PluginIntent) -> Boolean
+) {
+    registerCapability(
+        name = "handle_intent",
+        visibility = CapabilityVisibility.PRIVATE,
+        handler = handler,
+    )
+}
+
+/**
+ * Opens the given URL in the system browser and waits for a redirect callback
+ * matching the caller's namespace.
+ *
+ * @param openUrl The URL to open (without `redirect_uri` parameter).
+ * @return The full callback URI received from the platform.
+ */
+suspend fun TwoNoteKernel.openBrowserWithRedirect(openUrl: String): Result<String> {
+    return sendRequest(
+        targetNamespace = BrowserIntentCapability.NAMESPACE,
+        action = BrowserIntentCapability.OPEN_WITH_REDIRECT_ACTION,
+        payload = OpenBrowserWithRedirectRequest(openUrl = openUrl),
+    )
 }

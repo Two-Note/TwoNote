@@ -75,7 +75,7 @@ suspend inline fun TwoNoteKernel.deleteSetting(key: String, scope: SettingScope 
  * @param key The secret key.
  * @return The decrypted value, or null if not set.
  */
-suspend inline fun TwoNoteKernel.getSecret(key: String): Result<Any?> {
+suspend inline fun <reified T : Any>TwoNoteKernel.getSecret(key: String): Result<T> {
     return sendRequest(
         targetNamespace = "org.twonote.settings",
         action = "secrets.get",
