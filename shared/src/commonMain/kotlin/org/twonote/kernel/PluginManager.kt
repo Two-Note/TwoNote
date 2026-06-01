@@ -3,6 +3,8 @@ package org.twonote.kernel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.twonote.api.CapabilityVisibility
+import org.twonote.api.models.LogLevel
+import org.twonote.api.models.LogRequest
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 
@@ -47,6 +49,24 @@ class PluginManager(
      * @param discoveredPlugins The list of plugins found during the initial classpath scan.
      */
     suspend fun start(discoveredPlugins: List<Plugin>) {
+        kernel.logger.i("Starting PluginManager with ${discoveredPlugins.size} plugins", context = "org.twonote.kernel")
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.log",
+            visibility = CapabilityVisibility.PUBLIC,
+            ownerNamespace = "org.twonote.system",
+            inputType = LogRequest::class,
+            outputType = Unit::class,
+        ) { request ->
+            val logRequest = request as LogRequest
+            when (logRequest.level) {
+                LogLevel.VERBOSE -> kernel.logger.v(logRequest.message, context = callerNamespace)
+                LogLevel.DEBUG -> kernel.logger.d(logRequest.message, context = callerNamespace)
+                LogLevel.INFO -> kernel.logger.i(logRequest.message, context = callerNamespace)
+                LogLevel.WARN -> kernel.logger.w(logRequest.message, context = callerNamespace)
+                LogLevel.ERROR -> kernel.logger.e(logRequest.message, context = callerNamespace)
+            }
+        }
+
         kernel.registerCapabilityInternal(
             name = "org.twonote.system.get_plugin_meta",
             visibility = CapabilityVisibility.PUBLIC,
@@ -139,8 +159,11 @@ class PluginManager(
                 val requirement = VersionRequirement(requirementStr)
 
                 if (!requirement.isSatisfiedBy(actualVersion)) {
-                    println("Version Conflict: $requiredNamespace is ${depPlugin.metadata.version}, " +
-                            "but $namespace requires $requirementStr")
+                    kernel.logger.e(
+                        "Version Conflict: $requiredNamespace is ${depPlugin.metadata.version}, " +
+                                "but $namespace requires $requirementStr",
+                        context = "org.twonote.kernel"
+                    )
                     return@all false
                 }
             }
@@ -152,7 +175,7 @@ class PluginManager(
         try {
             loadPlugin(namespace)
         } catch (e: Exception) {
-            println("FATAL: Plugin $namespace crashed during load: ${e.message}")
+            kernel.logger.e("FATAL: Plugin $namespace crashed during load: ${e.message}", context = "org.twonote.kernel")
             return
         }
 

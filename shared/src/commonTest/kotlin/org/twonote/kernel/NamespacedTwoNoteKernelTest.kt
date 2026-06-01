@@ -9,6 +9,7 @@ import org.twonote.api.*
 import org.twonote.api.extensions.registerCapability
 import org.twonote.api.extensions.sendRequest
 import org.twonote.api.plugin.PluginMeta
+import org.twonote.kernel.logging.ConsoleLogger
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -29,7 +30,10 @@ class NamespacedTwoNoteKernelTest {
 
     @BeforeTest
     fun setup() {
-        rootKernel = CoreTwoNoteKernel(CoroutineScope(UnconfinedTestDispatcher()))
+        rootKernel = CoreTwoNoteKernel(
+            CoroutineScope(UnconfinedTestDispatcher()),
+            logger = ConsoleLogger()
+        )
     }
 
     // --- 1. Registration & Namespacing ---

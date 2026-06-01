@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.twonote.api.*
+import org.twonote.kernel.logging.ILogger
 import kotlin.reflect.KClass
 
 /**
@@ -17,8 +18,13 @@ import kotlin.reflect.KClass
  * crash the entire kernel.
  */
 class CoreTwoNoteKernel(
-    val kernelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val kernelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    val logger: ILogger
 ) : TwoNoteKernel {
+    init {
+        logger.i("Kernel initialized", context = "org.twonote.kernel")
+    }
+
     /**
      * Protects the [capabilities] map from concurrent modification exceptions.
      * Vital for KMP where multiple background threads may register capabilities during boot.
@@ -178,7 +184,7 @@ class CoreTwoNoteKernel(
                         handler.invoke(eventPayload as T)
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
-                        println("Plugin Error: Event handler for pattern '$topic' crashed: ${e.message}")
+                        logger.e("Plugin Error: Event handler for pattern '$topic' crashed: ${e.message}", context = "org.twonote.kernel")
                     }
                 }
             }
