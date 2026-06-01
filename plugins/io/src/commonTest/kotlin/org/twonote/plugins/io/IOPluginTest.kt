@@ -9,8 +9,10 @@ import org.twonote.api.extensions.sendRequest
 import org.twonote.api.models.FileOperation
 import org.twonote.api.models.FileRenameRequest
 import org.twonote.api.plugin.PluginMeta
+import org.twonote.kernel.ConsoleLogger
 import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.NamespacedTwoNoteKernel
+import kotlin.test.BeforeTest
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -23,7 +25,10 @@ class IOPluginTest {
     @BeforeTest
     fun setup() = runTest {
         // Initialize kernel with test dispatcher
-        rootKernel = CoreTwoNoteKernel(CoroutineScope(UnconfinedTestDispatcher()))
+        rootKernel = CoreTwoNoteKernel(
+            CoroutineScope(UnconfinedTestDispatcher()),
+            logger = ConsoleLogger()
+        )
         plugin = IOPlugin()
 
         // Create namespaced kernel for plugin

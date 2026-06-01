@@ -5,6 +5,7 @@ import kotlinx.coroutines.test.runTest
 import org.twonote.api.*
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
+import org.twonote.kernel.logging.ConsoleLogger
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -16,7 +17,7 @@ class PluginManagerTest {
 
     @BeforeTest
     fun setup() {
-        rootKernel = CoreTwoNoteKernel()
+        rootKernel = CoreTwoNoteKernel(logger = ConsoleLogger())
         manager = PluginManager(rootKernel)
         loadOrder.clear()
     }

@@ -19,6 +19,13 @@ import org.twonote.api.HostEnv
 
 import org.twonote.generated.GeneratedPluginManifest
 
+import org.twonote.api.FileSystemProvider
+import org.twonote.api.extensions.getSettingOrDefault
+import org.twonote.api.models.SettingScope
+import org.twonote.api.models.LogLevel
+import org.twonote.kernel.logging.ConsoleLogger
+import org.twonote.kernel.logging.FileLogger
+import org.twonote.kernel.logging.CompositeLogger
 import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.PluginManager
 
@@ -34,7 +41,33 @@ import org.twonote.kernel.PluginManager
 @Composable
 @Preview
 fun App() {
-    val kernel = remember { CoreTwoNoteKernel() }
+    val kernel = remember {
+        val consoleLogger = ConsoleLogger()
+        val fileLogger = FileLogger(
+            fs = FileSystemProvider.fileSystem,
+            logFile = HostEnv.rootDir / "app.log"
+        )
+        CoreTwoNoteKernel(logger = CompositeLogger(listOf(consoleLogger, fileLogger)))
+    }
+
+    LaunchedEffect(kernel) {
+        val levelStr = kernel.getSettingOrDefault("log_level", "INFO", SettingScope.GLOBAL) as String
+        val level = try {
+            LogLevel.valueOf(levelStr.uppercase())
+        } catch (e: Exception) {
+            LogLevel.INFO
+        }
+
+        val composite = kernel.logger as? CompositeLogger
+        composite?.loggers?.forEach { logger ->
+            when (logger) {
+                is ConsoleLogger -> logger.minLevel = level
+                is FileLogger -> logger.minLevel = level
+            }
+        }
+        kernel.logger.i("Log level set to $level from settings", context = "org.twonote.kernel")
+    }
+
     val pluginManager = remember { PluginManager(kernel) }
     val manifest = remember { GeneratedPluginManifest() }
 

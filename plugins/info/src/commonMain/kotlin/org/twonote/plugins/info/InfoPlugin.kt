@@ -9,6 +9,7 @@ import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.api.PluginUIFactory
 import org.twonote.api.TwoNoteKernel
+import org.twonote.api.extensions.logI
 import org.twonote.api.extensions.registerCapability
 import org.twonote.api.extensions.sendRequest
 import twonote.plugins.info.BuildConfig
@@ -25,6 +26,8 @@ class InfoPlugin : Plugin {
     )
 
     override suspend fun load(kernel: TwoNoteKernel) {
+        kernel.logI("InfoPlugin loading")
+
         kernel.registerCapability<Unit, String>(name = "version", visibility = CapabilityVisibility.PUBLIC) {
             val versionInfo = """
                 Version: ${BuildConfig.APP_VERSION}
@@ -34,6 +37,8 @@ class InfoPlugin : Plugin {
 
             versionInfo
         }
+
+        kernel.logI("Registered version capability; opening UI slots")
 
         kernel.sendRequest<Boolean>(
             targetNamespace = "org.twonote.ui",
@@ -101,5 +106,6 @@ class InfoPlugin : Plugin {
                 }
             )
         )
+        kernel.logI("InfoPlugin loaded")
     }
 }

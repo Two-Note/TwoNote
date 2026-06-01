@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import org.twonote.api.*
 import org.twonote.api.plugin.PluginMeta
+import org.twonote.kernel.logging.logKernelRequest
 import kotlin.reflect.KClass
 
 /**
@@ -84,10 +85,10 @@ class NamespacedTwoNoteKernel(
         payload: Any,
         resultType: KClass<R>
     ): Result<R> {
-        return runCatching {
-            val context = RequestContext(metadata.namespace)
-            val fullAction = "$targetNamespace.$action"
+        val fullAction = "$targetNamespace.$action"
+        val ctx = RequestContext(metadata.namespace)
 
+        val result: Result<R> = runCatching {
             val registration = rootKernel.getRegistration(fullAction)
                 ?: throw IllegalArgumentException("Capability not found: $fullAction")
 
@@ -113,8 +114,14 @@ class NamespacedTwoNoteKernel(
                 }
             }
 
-            rootKernel.dispatchRequest(targetNamespace, action, context, payload, resultType)
+            rootKernel.dispatchRequest<R>(targetNamespace, action, ctx, payload, resultType)
         }
+
+        context(ctx) {
+            logKernelRequest(fullAction, result, rootKernel.logger)
+        }
+
+        return result
     }
 
     /**

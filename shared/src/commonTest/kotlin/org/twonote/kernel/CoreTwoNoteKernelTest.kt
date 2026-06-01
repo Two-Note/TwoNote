@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.advanceUntilIdle
 import org.twonote.api.CapabilityVisibility
 import org.twonote.api.RequestContext
+import org.twonote.kernel.logging.ConsoleLogger
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -17,7 +18,10 @@ class CoreTwoNoteKernelTest {
 
     @BeforeTest
     fun setup() {
-        kernel = CoreTwoNoteKernel(CoroutineScope(UnconfinedTestDispatcher()))
+        kernel = CoreTwoNoteKernel(
+            CoroutineScope(UnconfinedTestDispatcher()),
+            logger = ConsoleLogger()
+        )
     }
 
     // --- 1. RPC Type Safety & Erasure ---
@@ -109,7 +113,7 @@ class CoreTwoNoteKernelTest {
 
     @Test
     fun `shutdown cancels the kernel coroutine scope`() = runTest {
-        val kernel = CoreTwoNoteKernel()
+        val kernel = CoreTwoNoteKernel(logger = ConsoleLogger())
         assertTrue(kernel.kernelScope.isActive)
 
         kernel.shutdown()
