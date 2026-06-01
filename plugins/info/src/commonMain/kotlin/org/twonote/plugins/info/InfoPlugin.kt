@@ -66,7 +66,7 @@ class InfoPlugin : Plugin {
                 }
             )
         )
-        kernel.sendRequest<Boolean>(
+        /*kernel.sendRequest<Boolean>(
             targetNamespace = "org.twonote.ui",
             action = "open",
             payload = mapOf(
@@ -79,7 +79,7 @@ class InfoPlugin : Plugin {
                 },
                 "payload" to mapOf("title" to "TwoNote System Status")
             )
-        )
+        )*/
         kernel.sendRequest<Boolean>(
             targetNamespace = "org.twonote.ui",
             action = "open",

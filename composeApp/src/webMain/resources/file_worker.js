@@ -1,24 +1,35 @@
 /**
  * TwoNote File Worker
- * Handles all OPFS I/O operations in a background thread
- * Uses the Synchronous FileSystemSyncAccessHandle API for performance
+ * Handles all OPFS I/O operations in a background thread.
+ *
+ * Uses the standard async FileSystem Access API (getFile / createWritable) instead of
+ * FileSystemSyncAccessHandle so that cross-origin isolation headers (COOP/COEP) are
+ * NOT required.  This makes the storage layer work in all modern browsers regardless
+ * of how the server is configured.
+ *
+ * Initialisation is serialised: every message waits for the single initPromise to settle
+ * before processing, so there is no race between worker startup and the first I/O call.
  */
 
 let root = null;
 
-// Initialize OPFS root on worker startup
-async function initOpfs() {
+/**
+ * A single shared promise that resolves once the OPFS root handle is acquired.
+ * All message handlers await this before touching `root`, which eliminates the
+ * race condition between worker startup and the first READ/WRITE request.
+ */
+const initPromise = (async () => {
     try {
         if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.getDirectory) {
             root = await navigator.storage.getDirectory();
             console.log('[FileWorker] OPFS initialized');
-            return true;
+        } else {
+            console.warn('[FileWorker] OPFS not available in this context');
         }
     } catch (e) {
         console.warn('[FileWorker] OPFS initialization failed:', e);
     }
-    return false;
-}
+})();
 
 /**
  * Ensure directory exists by creating all parent directories
@@ -34,57 +45,55 @@ async function ensurePath(dirHandle, pathParts) {
 }
 
 /**
- * Handle messages from the main thread
+ * Handle messages from the main thread.
+ * Every branch awaits initPromise first so that `root` is always set before use.
  */
 self.onmessage = async (event) => {
     const { id, type, path, data } = event.data;
 
     try {
+        // Always wait for OPFS to finish initialising before processing any request.
+        await initPromise;
+
         switch (type) {
             case 'INIT':
-                const initialized = await initOpfs();
-                self.postMessage({ id, success: initialized });
+                self.postMessage({ id, success: root !== null });
                 break;
 
-            case 'READ':
-                if (!root) {
-                    throw new Error('OPFS not initialized');
-                }
+            case 'READ': {
+                if (!root) throw new Error('OPFS not available');
                 const readContent = await readFile(path);
                 self.postMessage({ id, data: readContent }, [readContent.buffer]);
                 break;
+            }
 
-            case 'WRITE':
-                if (!root) {
-                    throw new Error('OPFS not initialized');
-                }
+            case 'WRITE': {
+                if (!root) throw new Error('OPFS not available');
                 await writeFile(path, data);
                 self.postMessage({ id, success: true });
                 break;
+            }
 
-            case 'DELETE':
-                if (!root) {
-                    throw new Error('OPFS not initialized');
-                }
+            case 'DELETE': {
+                if (!root) throw new Error('OPFS not available');
                 await deleteFile(path);
                 self.postMessage({ id, success: true });
                 break;
+            }
 
-            case 'MKDIR':
-                if (!root) {
-                    throw new Error('OPFS not initialized');
-                }
+            case 'MKDIR': {
+                if (!root) throw new Error('OPFS not available');
                 await createDirectory(path);
                 self.postMessage({ id, success: true });
                 break;
+            }
 
-            case 'EXISTS':
-                if (!root) {
-                    throw new Error('OPFS not initialized');
-                }
+            case 'EXISTS': {
+                if (!root) throw new Error('OPFS not available');
                 const exists = await fileExists(path);
                 self.postMessage({ id, exists });
                 break;
+            }
 
             case 'LIST':
                 if (!root) {
@@ -112,7 +121,8 @@ self.onmessage = async (event) => {
 };
 
 /**
- * Read file from OPFS
+ * Read file from OPFS using the standard async File API.
+ * Does not require cross-origin isolation.
  */
 async function readFile(path) {
     const pathParts = path.split('/').filter(p => p);
@@ -125,12 +135,9 @@ async function readFile(path) {
         }
 
         const fileHandle = await current.getFileHandle(fileName);
-        const accessHandle = await fileHandle.createSyncAccessHandle();
-        const size = accessHandle.getSize();
-        const buffer = new Uint8Array(size);
-        accessHandle.read(buffer, { at: 0 });
-        accessHandle.close();
-        return buffer;
+        const file = await fileHandle.getFile();
+        const buffer = await file.arrayBuffer();
+        return new Uint8Array(buffer);
     } catch (e) {
         if (e.name === 'NotFoundError') {
             throw new Error(`File not found: ${path}`);
@@ -140,21 +147,23 @@ async function readFile(path) {
 }
 
 /**
- * Write file to OPFS
+ * Write file to OPFS using FileSystemWritableFileStream.
+ * Does not require cross-origin isolation.
  */
 async function writeFile(path, data) {
     const pathParts = path.split('/').filter(p => p);
     const fileName = pathParts.pop();
 
-    let current = await ensurePath(root, pathParts);
+    const dirHandle = await ensurePath(root, pathParts);
+    const fileHandle = await dirHandle.getFileHandle(fileName, { create: true });
 
-    const fileHandle = await current.getFileHandle(fileName, { create: true });
-    const accessHandle = await fileHandle.createSyncAccessHandle();
-    accessHandle.truncate(0);
-    const uint8Data = data instanceof Uint8Array ? data : new Uint8Array(data);
-    accessHandle.write(uint8Data, { at: 0 });
-    accessHandle.flush();
-    accessHandle.close();
+    const writable = await fileHandle.createWritable();
+    try {
+        const uint8Data = data instanceof Uint8Array ? data : new Uint8Array(data);
+        await writable.write(uint8Data);
+    } finally {
+        await writable.close();
+    }
 }
 
 /**
@@ -197,6 +206,3 @@ async function fileExists(path) {
         return false;
     }
 }
-
-// Initialize on startup
-initOpfs();

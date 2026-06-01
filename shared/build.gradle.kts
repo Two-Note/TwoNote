@@ -6,8 +6,9 @@ plugins {
     alias(libs.plugins.androidLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.dokka)
-    alias(libs.plugins.kotlinx.serialization)
+
 }
 
 kotlin {
@@ -39,6 +40,8 @@ kotlin {
             implementation(libs.okio)
             implementation(libs.okioFakeFilesystem)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.cryptography.core)
+            implementation(libs.cryptography.providerOptimal)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

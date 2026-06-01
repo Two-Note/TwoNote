@@ -1,6 +1,6 @@
 package org.twonote.kernel.logging
 
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 import org.twonote.api.models.LogLevel

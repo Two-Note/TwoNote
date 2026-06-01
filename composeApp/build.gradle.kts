@@ -87,10 +87,10 @@ kotlin {
     @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         browser {
-            webpackTask {
-                output.libraryTarget = "umd"
-                // Suppress warnings about missing Node.js modules
-                // okio tries to import os and path but they're not needed in browser
+            commonWebpackConfig {
+                devServer = (devServer ?: org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig.DevServer()).apply {
+                    open = "http://localhost:${(System.getenv("NGINX_PORT") ?: "8090")}"
+                }
             }
             distribution {
                 outputDirectory = File("$projectDir/build/distributions/wasm")
@@ -103,6 +103,7 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.activity.compose)
+            implementation(libs.androidx.browser)
         }
         commonMain.dependencies {
             implementation(projects.shared)
@@ -111,6 +112,7 @@ kotlin {
             implementation(project(":plugins:settings"))
             implementation(project(":plugins:info"))
             implementation(project(":plugins:io"))
+            implementation(project(":plugins:sync"))
             implementation(project(":plugins:calendar"))
 
             implementation(project(":icons"))
@@ -123,7 +125,9 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.kotlinx.coroutinesCore)
             implementation(libs.okio)
+            implementation(libs.ktor.http)
         }
         commonMain {
             kotlin.srcDir(generatePluginManifest)
@@ -136,6 +140,18 @@ kotlin {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
         }
+
+        val webMain by creating {
+            dependsOn(commonMain.get())
+            dependencies {
+                implementation(libs.kotlinx.browser)
+            }
+        }
+
+
+        jsMain.get().dependsOn(webMain)
+        wasmJsMain.get().dependsOn(webMain)
+
     }
 }
 
