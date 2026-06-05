@@ -47,7 +47,18 @@ class UIManager {
     var rightSidebar by mutableStateOf<ActiveUIComponent?>(null)
 
     /** Active popup/dialog overlay; rendered as [ModalBottomSheet] (compact) or [BasicAlertDialog] (expanded). */
-    var popup by mutableStateOf<ActiveUIComponent?>(null)
+    private val _popupStack = mutableStateListOf<ActiveUIComponent>()
+    var popup: ActiveUIComponent?
+        get() = _popupStack.lastOrNull()
+        set(value) {
+            if (value == null) {
+                // If something sets uiManager.popup = null, clear the top popup
+                closeCurrentPopup()
+            } else {
+                // If something assigns a component directly, push it to the stack
+                openPopup(value)
+            }
+        }
 
     /** Left sidebar width in dp; persists across collapse/expand cycles. */
     var leftSidebarWidth by mutableStateOf(250f)
@@ -106,4 +117,16 @@ class UIManager {
      */
     fun getActiveCenterTab(): ActiveUIComponent? =
         centerTabs.find { it.id == activeTabId }
+
+    /** Push a new popup onto the stack */
+    fun openPopup(component: ActiveUIComponent) {
+        _popupStack.add(component)
+    }
+
+    /** Pop only the top-most popup off the stack */
+    fun closeCurrentPopup() {
+        if (_popupStack.isNotEmpty()) {
+            _popupStack.removeLast()
+        }
+    }
 }
