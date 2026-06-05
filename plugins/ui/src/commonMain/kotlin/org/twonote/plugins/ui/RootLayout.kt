@@ -18,6 +18,7 @@ import org.twonote.plugins.ui.layout.CompactLayout
 import org.twonote.plugins.ui.layout.ExpandedLayout
 import org.twonote.plugins.ui.layout.LandscapeCompactLayout
 import org.twonote.plugins.ui.theme.TwoNoteTheme
+import androidx.compose.runtime.key
 
 /**
  * Root composable: applies [TwoNoteTheme] and [Surface], then dispatches to the correct layout
@@ -38,6 +39,7 @@ import org.twonote.plugins.ui.theme.TwoNoteTheme
 @Composable
 fun RootLayout(uiManager: UIManager) {
     val darkTheme = uiManager.darkTheme ?: isSystemInDarkTheme()
+
     TwoNoteTheme(
         theme = uiManager.appTheme,
         darkTheme = darkTheme,
@@ -52,6 +54,7 @@ fun RootLayout(uiManager: UIManager) {
                 val isPhoneLandscape = windowSize != WindowSize.COMPACT && maxHeight < 480.dp
                 val screenHeight = maxHeight
 
+                // Main Content Layer
                 when {
                     isPhoneLandscape -> LandscapeCompactLayout(uiManager)
                     windowSize == WindowSize.COMPACT -> CompactLayout(uiManager)
@@ -59,83 +62,87 @@ fun RootLayout(uiManager: UIManager) {
                 }
 
                 val component = uiManager.popup
-                if (component != null) {
-                    val title = component.context.payload["title"] as? String
-                    val isShortContent = component.context.payload["shortContent"] as? Boolean ?: false
 
-                    if (windowSize == WindowSize.COMPACT) {
-                        // ModalBottomSheet handles scrim, drag-to-dismiss, insets, and animation
-                        val sheetMaxHeight = screenHeight * if (isShortContent) 0.5f else 0.85f
-                        ModalBottomSheet(
-                            onDismissRequest = { uiManager.popup = null },
-                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                            sheetMaxWidth = Dp.Unspecified,
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ) {
-                            PopupBottomSheetContent(
-                                title = title,
-                                maxHeight = sheetMaxHeight,
+                if (component != null) {
+                    // Use key to ensure unique state/animations per popup instance
+                    key(component) {
+                        val title = component.context.payload["title"] as? String
+                        val isShortContent = component.context.payload["shortContent"] as? Boolean ?: false
+
+                        if (windowSize == WindowSize.COMPACT) {
+                            // ModalBottomSheet handles scrim and drag-to-dismiss
+                            val sheetMaxHeight = screenHeight * if (isShortContent) 0.5f else 0.85f
+                            ModalBottomSheet(
+                                onDismissRequest = { uiManager.closeCurrentPopup() },
+                                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                                sheetMaxWidth = Dp.Unspecified,
+                                containerColor = MaterialTheme.colorScheme.surface,
                             ) {
-                                component.factory.Render(component.context)
-                            }
-                        }
-                    } else {
-                        // BasicAlertDialog handles scrim, dismiss-on-outside-tap, back button, animation
-                        BasicAlertDialog(
-                            onDismissRequest = { uiManager.popup = null },
-                        ) {
-                            Surface(
-                                modifier = Modifier
-                                    .widthIn(min = 280.dp, max = 640.dp)
-                                    .wrapContentHeight(),
-                                shape = MaterialTheme.shapes.large,
-                                tonalElevation = AlertDialogDefaults.TonalElevation,
-                            ) {
-                                Column(
-                                    modifier = Modifier.heightIn(max = screenHeight * 0.8f)
+                                PopupBottomSheetContent(
+                                    title = title,
+                                    maxHeight = sheetMaxHeight,
                                 ) {
-                                    if (title != null) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(start = 24.dp, top = 16.dp, end = 12.dp, bottom = 16.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = title,
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.SemiBold
-                                                ),
-                                                color = AlertDialogDefaults.titleContentColor,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            IconButton(
-                                                onClick = { uiManager.popup = null },
-                                                shape = RoundedCornerShape(20),
-                                                modifier = Modifier.size(IconSize.LARGE_DESKTOP.value),
+                                    component.factory.Render(component.context)
+                                }
+                            }
+                        } else {
+                            // BasicAlertDialog handles scrim and click-outside-to-dismiss
+                            BasicAlertDialog(
+                                onDismissRequest = { uiManager.closeCurrentPopup() },
+                            ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .widthIn(min = 280.dp, max = 640.dp)
+                                        .wrapContentHeight(),
+                                    shape = MaterialTheme.shapes.large,
+                                    tonalElevation = AlertDialogDefaults.TonalElevation,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.heightIn(max = screenHeight * 0.8f)
+                                    ) {
+                                        if (title != null) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(start = 24.dp, top = 16.dp, end = 12.dp, bottom = 16.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                AppSvgIcon(
-                                                    name = "abort",
-                                                    size = IconSize.MEDIUM,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                Text(
+                                                    text = title,
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontWeight = FontWeight.SemiBold
+                                                    ),
+                                                    color = AlertDialogDefaults.titleContentColor,
+                                                    modifier = Modifier.weight(1f),
                                                 )
+                                                IconButton(
+                                                    onClick = { uiManager.closeCurrentPopup() },
+                                                    shape = RoundedCornerShape(20),
+                                                    modifier = Modifier.size(IconSize.LARGE_DESKTOP.value),
+                                                ) {
+                                                    AppSvgIcon(
+                                                        name = "abort",
+                                                        size = IconSize.MEDIUM,
+                                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f, fill = false)
-                                            .fillMaxWidth()
-                                            .verticalScroll(rememberScrollState())
-                                            .padding(
-                                                start = 24.dp,
-                                                end = 24.dp,
-                                                top = if (title == null) 24.dp else 0.dp,
-                                                bottom = 24.dp,
-                                            ),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        component.factory.Render(component.context)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f, fill = false)
+                                                .fillMaxWidth()
+                                                .verticalScroll(rememberScrollState())
+                                                .padding(
+                                                    start = 24.dp,
+                                                    end = 24.dp,
+                                                    top = if (title == null) 24.dp else 0.dp,
+                                                    bottom = 24.dp,
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            component.factory.Render(component.context)
+                                        }
                                     }
                                 }
                             }

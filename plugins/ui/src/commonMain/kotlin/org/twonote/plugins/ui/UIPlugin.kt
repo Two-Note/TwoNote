@@ -111,6 +111,79 @@ class UIPlugin : Plugin {
             true
         }
 
+        kernel.registerCapability<Map<String, Any>, Boolean>("close", CapabilityVisibility.PROTECTED) { payloadRaw ->
+            val payload = payloadRaw as? Map<*, *>
+                ?: throw IllegalArgumentException("Payload must be a Map.")
+
+            val slot = payload["slot"] as? String ?: throw IllegalArgumentException("Missing slot.")
+            val id = payload["id"] as? String ?: throw IllegalArgumentException("Missing id for close action.")
+
+            var removed = false
+
+            when (slot) {
+                CoreUISlots.LEFT_SIDEBAR -> {
+                    if (uiManager.leftSidebar?.id == id) {
+                        uiManager.leftSidebar = null
+                        removed = true
+                    }
+                }
+                CoreUISlots.RIGHT_SIDEBAR -> {
+                    if (uiManager.rightSidebar?.id == id) {
+                        uiManager.rightSidebar = null
+                        removed = true
+                    }
+                }
+                CoreUISlots.POPUP -> {
+                    if (uiManager.popup?.id == id) {
+                        uiManager.popup = null
+                        removed = true
+                    }
+                }
+                CoreUISlots.TOOLBAR_TOP -> {
+                    removed = uiManager.toolbarTop.removeAll { it.id == id }
+                }
+                CoreUISlots.TOOLBAR_BOTTOM -> {
+                    removed = uiManager.toolbarBottom.removeAll { it.id == id }
+                }
+                CoreUISlots.COMPACT_TOP_BAR_LEFT -> {
+                    removed = uiManager.compactTopBarLeft.removeAll { it.id == id }
+                }
+                CoreUISlots.COMPACT_TOP_BAR_RIGHT -> {
+                    removed = uiManager.compactTopBarRight.removeAll { it.id == id }
+                }
+                CoreUISlots.CENTER -> {
+                    val tabIndex = uiManager.centerTabs.indexOfFirst { it.id == id }
+                    if (tabIndex != -1) {
+                        uiManager.centerTabs.removeAt(tabIndex)
+                        removed = true
+
+                        // Handle focus switching if the closed tab was the active one
+                        if (uiManager.activeTabId == id) {
+                            if (uiManager.centerTabs.isNotEmpty()) {
+                                // Fallback to the adjacent tab (or last tab)
+                                val nextActiveIndex = tabIndex.coerceAtMost(uiManager.centerTabs.lastIndex)
+                                val nextComponent = uiManager.centerTabs[nextActiveIndex]
+
+                                uiManager.activeTabId = nextComponent.id
+
+                                // Extract context to rebuild active text/titles
+                                val contextMap = nextComponent.context.payload
+                                uiManager.activeFileName = (contextMap["fileName"] as? String)
+                                    ?: (contextMap["pluginName"] as? String)
+                                            ?: nextComponent.id
+                            } else {
+                                // Reset when no tabs are left
+                                uiManager.activeTabId = null
+                                uiManager.activeFileName = null
+                            }
+                        }
+                    }
+                }
+            }
+
+            removed
+        }
+
         kernel.sendRequest<Unit>(
             targetNamespace = "org.twonote.system",
             action = "claim_root",
