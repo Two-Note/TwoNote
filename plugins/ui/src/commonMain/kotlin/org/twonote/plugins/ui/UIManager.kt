@@ -1,10 +1,13 @@
 package org.twonote.plugins.ui
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.twonote.api.PluginUIFactory
+import org.twonote.api.TwoNoteKernel
 import org.twonote.api.UIContext
 import org.twonote.plugins.ui.theme.AppTheme
 import org.twonote.plugins.ui.theme.Contrast
@@ -34,7 +37,7 @@ data class ActiveUIComponent(
  * All mutable properties use Compose state primitives ([mutableStateOf], [mutableStateListOf])
  * to trigger recomposition when changed.
  */
-class UIManager {
+class UIManager(private val kernel: TwoNoteKernel) {
     /** Current window size class; set by [RootLayout] based on measured dimensions. */
     var windowSize by mutableStateOf(WindowSize.EXPANDED)
 
@@ -77,6 +80,23 @@ class UIManager {
     /** Vertical toolbar top section components; rendered below the left-sidebar toggle in [ExpandedLayout]. */
     val toolbarTop = mutableStateListOf<ActiveUIComponent>()
 
+    /**
+     * Cached subset of [toolbarTop] filtered to only show items for the currently active tab.
+     *
+     * Global toolbar items (those without a `tabId` in their context payload) are always included.
+     * Per-tab items are included only when their `tabId` matches [activeTabId].
+     *
+     * Uses [derivedStateOf] to avoid allocating a new list on every frame — recalculation only
+     * triggers when [toolbarTop] or [activeTabId] changes.
+     */
+    val activeToolbarTop: State<List<ActiveUIComponent>> = derivedStateOf {
+        val active = activeTabId
+        toolbarTop.filter { item ->
+            val itemTabId = item.context.payload["tabId"] as? String
+            itemTabId == null || itemTabId == active
+        }
+    }
+
     /** Vertical toolbar bottom section components; rendered in **reverse** order, pinned to bottom. */
     val toolbarBottom = mutableStateListOf<ActiveUIComponent>()
 
@@ -117,6 +137,34 @@ class UIManager {
      */
     fun getActiveCenterTab(): ActiveUIComponent? =
         centerTabs.find { it.id == activeTabId }
+
+    /**
+     * Removes a tab and cleans up associated toolbar items.
+     *
+     * Called by layout composables when the user closes a tab. Removes the tab from
+     * [centerTabs] and purges any [toolbarTop] items whose payload contains a
+     * `tabId` matching the closed tab. Expects subscribers to the
+     * `org.twonote.ui.tab.closed` event to handle any additional per-plugin cleanup.
+     *
+     * @param tabId The id of the tab to remove.
+     */
+    fun closeTab(tabId: String) {
+        val idx = centerTabs.indexOfFirst { it.id == tabId }
+        if (idx == -1) return
+
+        centerTabs.removeAt(idx)
+        toolbarTop.removeAll { it.context.payload["tabId"] == tabId }
+
+        if (tabId == activeTabId) {
+            activeTabId = centerTabs.getOrNull(
+                (idx - 1).coerceAtLeast(0)
+            )?.id
+        }
+
+        kernel.publishEvent(
+            "org.twonote.ui.tab.closed", tabId
+        )
+    }
 
     /** Push a new popup onto the stack */
     fun openPopup(component: ActiveUIComponent) {

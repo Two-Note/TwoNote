@@ -138,7 +138,7 @@ fun CompactLayout(uiManager: UIManager) {
                         horizontalArrangement = Arrangement.Center,
                     ) {
                         if (uiManager.leftSidebarCollapsed) {
-                            uiManager.toolbarTop.forEach { component ->
+                            uiManager.activeToolbarTop.value.forEach { component ->
                                 component.factory.Render(component.context)
                             }
                         }
@@ -148,8 +148,6 @@ fun CompactLayout(uiManager: UIManager) {
                             }
                         }
                     }
-
-
                 }
             }
         )

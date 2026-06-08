@@ -126,52 +126,58 @@ fun ColorPickerScreen( onColorSelected: (Color) -> Unit, actColor: Color) {
     val imeVisible = imeBottomPx > 0
 
 
-    Box(modifier = Modifier.padding(all = 24.dp)) {
-        Box(
-            modifier = Modifier
-                .size(50.dp)
-                .shadow(elevation = 6.dp, shape = CircleShape)
-                .clip(CircleShape)
-                .background(pickedColor)
-                .border(width = 3.dp, color = MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                .clickable { showPicker = !showPicker }
-        )
+    BoxWithConstraints {
+        val isCompact = maxWidth < 100.dp
+        val circleSize = if (isCompact) 32.dp else 50.dp
+        val anchorPadding = if (isCompact) Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
+                            else Modifier.padding(all = 24.dp)
+        Box(modifier = anchorPadding) {
+            Box(
+                modifier = Modifier
+                    .size(circleSize)
+                    .shadow(elevation = 6.dp, shape = CircleShape)
+                    .clip(CircleShape)
+                    .background(pickedColor)
+                    .border(width = 3.dp, color = MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    .clickable { showPicker = !showPicker }
+            )
 
-        if (showPicker) {
-            val horizontalOffset = with(receiver = density) { (50.dp + 8.dp).toPx().toInt() }
-            val verticalOffset = if (imeVisible) {
-                -(imeBottomPx + with(receiver = density) { 16.dp.toPx() }.toInt())
-            } else {
-                0
-            }
+            if (showPicker) {
+                val horizontalOffset = with(receiver = density) { (circleSize + 8.dp).toPx().toInt() }
+                val verticalOffset = if (imeVisible) {
+                    -(imeBottomPx + with(receiver = density) { 16.dp.toPx() }.toInt())
+                } else {
+                    0
+                }
 
-            Popup(
-                alignment = Alignment.Center,
-                offset = IntOffset(x = horizontalOffset, y = verticalOffset),
-                onDismissRequest = { showPicker = false },
-                properties = PopupProperties(
-                    focusable = true,
-                    dismissOnBackPress = true,
-                    dismissOnClickOutside = true,
-                    clippingEnabled = true
-                )
-            ) {
-                Surface(
-                    modifier = Modifier
-                        .width(if (isWideScreen) 520.dp else 300.dp)
-                        .then(
-                            other = if (isWideScreen) Modifier.requiredHeight(180.dp)
-                            else Modifier.wrapContentHeight()
-                        ),
-                    shape = RoundedCornerShape(size = 24.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    tonalElevation = 6.dp,
-                    shadowElevation = 10.dp,
-                    border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Popup(
+                    alignment = Alignment.Center,
+                    offset = IntOffset(x = horizontalOffset, y = verticalOffset),
+                    onDismissRequest = { showPicker = false },
+                    properties = PopupProperties(
+                        focusable = true,
+                        dismissOnBackPress = true,
+                        dismissOnClickOutside = true,
+                        clippingEnabled = true
+                    )
                 ) {
-                    FullColorPicker(selectedColor = pickedColor) { newColor ->
-                        pickedColorArgb = newColor.toArgb()
-                        onColorSelected(newColor)
+                    Surface(
+                        modifier = Modifier
+                            .width(if (isWideScreen) 520.dp else 300.dp)
+                            .then(
+                                other = if (isWideScreen) Modifier.requiredHeight(180.dp)
+                                else Modifier.wrapContentHeight()
+                            ),
+                        shape = RoundedCornerShape(size = 24.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        tonalElevation = 6.dp,
+                        shadowElevation = 10.dp,
+                        border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                    ) {
+                        FullColorPicker(selectedColor = pickedColor) { newColor ->
+                            pickedColorArgb = newColor.toArgb()
+                            onColorSelected(newColor)
+                        }
                     }
                 }
             }
