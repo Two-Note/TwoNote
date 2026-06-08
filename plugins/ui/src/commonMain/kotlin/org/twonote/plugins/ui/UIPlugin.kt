@@ -1,15 +1,19 @@
 package org.twonote.plugins.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import org.twonote.api.*
+import org.twonote.api.extensions.onSettingChanged
+import org.twonote.api.extensions.registerCapability
+import org.twonote.api.extensions.registerSettingSchema
+import org.twonote.api.extensions.sendRequest
+import org.twonote.api.models.SchemaEntry
+import org.twonote.api.models.SettingType
+import org.twonote.api.models.SettingsSchema
+import org.twonote.api.models.UIHint
 import org.twonote.api.plugin.AutoPlugin
-import org.twonote.api.CapabilityVisibility
-import org.twonote.api.CoreUISlots
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
-import org.twonote.api.PluginUIFactory
-import org.twonote.api.TwoNoteKernel
-import org.twonote.api.UIContext
-import org.twonote.api.extensions.registerCapability
-import org.twonote.api.extensions.sendRequest
+import org.twonote.plugins.ui.theme.AppTheme
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -29,7 +33,10 @@ class UIPlugin : Plugin {
         description = "Provides the multi-pane window layout",
         namespace = "org.twonote.ui",
         version = "1.0.0",
-        capabilities = listOf("org.twonote.system.claim_root")
+        capabilities = listOf("org.twonote.system.claim_root", "org.twonote.settings.get"),
+        dependencies = listOf("org.twonote.settings@^1.0.0"),
+        publishedEvents = listOf("org.twonote.ui.ready"),
+        subscribedEvents = listOf("org.twonote.ui.setting.changed"),
     )
 
     /**
@@ -93,14 +100,14 @@ class UIPlugin : Plugin {
                 CoreUISlots.TOOLBAR_BOTTOM -> uiManager.toolbarBottom.add(component)
                 CoreUISlots.COMPACT_TOP_BAR_LEFT -> uiManager.compactTopBarLeft.add(component)
                 CoreUISlots.COMPACT_TOP_BAR_RIGHT -> uiManager.compactTopBarRight.add(component)
-                CoreUISlots.CENTER, -> {
+                CoreUISlots.CENTER -> {
                     if (uiManager.centerTabs.none { it.id == id }) {
                         uiManager.centerTabs.add(component)
                     }
                     uiManager.activeTabId = id
                     uiManager.activeFileName = (enrichedPayload["fileName"] as? String)
                         ?: (enrichedPayload["pluginName"] as? String)
-                        ?: id
+                                ?: id
                     if (uiManager.windowSize == WindowSize.COMPACT) {
                         uiManager.leftSidebarCollapsed = true
                         uiManager.rightSidebarCollapsed = true
@@ -216,15 +223,64 @@ class UIPlugin : Plugin {
             }
         }
 
+        // Register dark theme schema
+        // Settings plugin is guaranteed to be loaded (hard dependency)
+        kernel.registerSettingSchema(
+            SettingsSchema(
+                pluginNamespace = "org.twonote.ui",
+                entries = listOf(
+                    SchemaEntry(
+                        key = "darkTheme",
+                        displayName = "Dark Mode",
+                        type = SettingType.BOOLEAN,
+                        description = "Toggle between dark and light mode",
+                        uiHint = UIHint.TOGGLE,
+                        defaultValue = null  // null = follow system preference
+                    ),
+                    SchemaEntry(
+                        key = "colorTheme",
+                        displayName = "Color Theme",
+                        type = SettingType.ENUM,
+                        description = "Switch between different color themes",
+                        uiHint = UIHint.DROPDOWN,
+                        defaultValue = AppTheme.DHBW,
+                        options = listOf(AppTheme.DHBW.toString(), AppTheme.FOREST.toString()),
+                    )
+                )
+            )
+        )
+
+        // Subscribe to setting changes to react to dark theme changes
+        kernel.onSettingChanged<Boolean>(
+            namespace = "org.twonote.ui",
+            key = "darkTheme"
+        ) { value ->
+            uiManager.darkTheme = value
+        }
+
+        // Subscribe to setting changes to react to color theme changes
+        kernel.onSettingChanged<String>(
+            namespace = "org.twonote.ui",
+            key = "colorTheme"
+        ) { value ->
+            uiManager.appTheme = AppTheme.valueOf(value = value ?: AppTheme.DHBW.toString())
+        }
+
         kernel.sendRequest<Unit>(
             targetNamespace = "org.twonote.system",
             action = "claim_root",
             payload = mapOf(
                 "factory" to PluginUIFactory {
-                    RootLayout(uiManager)
+                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                        RootLayout(uiManager)
+                    }
                 }
             )
         )
+
+        // Publish ready event to notify other plugins that UI is available
+        // This allows Settings plugin to inject toolbar button without circular dependency
+        kernel.publishEvent("org.twonote.ui.ready", Unit)
     }
 }
 

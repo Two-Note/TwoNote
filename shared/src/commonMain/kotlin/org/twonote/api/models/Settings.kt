@@ -39,21 +39,22 @@ enum class UIHint {
  * Describes a single setting entry in a plugin's schema.
  *
  * @property key The setting key used at runtime to get/set the value.
+ * @property displayName The name of the setting that should get displayed in Settings UI
  * @property type The expected value type.
  * @property description Human-readable description shown in the UI.
  * @property uiHint The preferred UI control type.
- * @property defaultValue Optional default value serialized as a string.
+ * @property defaultValue Optional default value matching [type].
  * @property options Allowed values for [ENUM] settings.
  * @property minimum Minimum value for numeric settings.
  * @property maximum Maximum value for numeric settings.
  */
-@Serializable
 data class SchemaEntry(
     val key: String,
+    val displayName: String = key,
     val type: SettingType,
     val description: String = "",
     val uiHint: UIHint = UIHint.TEXT_FIELD,
-    val defaultValue: String? = null,
+    val defaultValue: Any? = null,
     val options: List<String>? = null,
     val minimum: Int? = null,
     val maximum: Int? = null,
@@ -65,7 +66,6 @@ data class SchemaEntry(
  * @property pluginNamespace The namespace of the plugin that owns these settings.
  * @property entries The list of setting definitions.
  */
-@Serializable
 data class SettingsSchema(
     val pluginNamespace: String,
     val entries: List<SchemaEntry>,
@@ -151,4 +151,22 @@ data class SecretRequest(
 data class SecretWrite(
     val key: String,
     val value: Any?,
+)
+
+/**
+ * Event payload published when a setting changes.
+ *
+ * Published to topic: `{namespace}.setting.changed`
+ * Example: `org.twonote.ui.setting.changed`
+ *
+ * @property namespace The plugin namespace that owns the setting.
+ * @property key The setting key that changed.
+ * @property value The new value (or null if deleted).
+ * @property scope Whether the change was in global or workspace storage.
+ */
+data class SettingChangeEvent(
+    val namespace: String,
+    val key: String,
+    val value: Any?,
+    val scope: SettingScope,
 )

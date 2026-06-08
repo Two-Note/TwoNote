@@ -236,28 +236,16 @@ private val highContrastDarkColorScheme = darkColorScheme(
 )
 
 /**
- * Applies the Forest color theme via [TwoNoteThemeContent].
- *
- * @param darkTheme Whether to use dark color schemes. Defaults to the system setting.
- * @param contrast The [Contrast] level for color scheme selection. Defaults to [Contrast.STANDARD].
- * @param content The composable content rendered within this theme.
+ * Object providing access to Forest theme color schemes.
  */
-@Composable
-fun ForestTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    contrast: Contrast = Contrast.STANDARD,
-    content: @Composable () -> Unit
-) {
-    TwoNoteThemeContent(
-        darkTheme = darkTheme,
-        contrast = contrast,
+object ForestTheme {
+    fun colorSchemes() = org.twonote.plugins.ui.theme.ThemeColorSchemes(
         standardLight = lightScheme,
         standardDark = darkScheme,
         mediumLight = mediumContrastLightColorScheme,
         mediumDark = mediumContrastDarkColorScheme,
         highLight = highContrastLightColorScheme,
-        highDark = highContrastDarkColorScheme,
-        content = content
+        highDark = highContrastDarkColorScheme
     )
 }
 

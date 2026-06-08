@@ -6,6 +6,13 @@ import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 
+/**
+ * Settings plugin that manages persistent global and workspace settings.
+ * 
+ * Provides capabilities for reading/writing settings, managing secrets,
+ * and registering setting schemas. Does not provide any UI - that's handled
+ * by the Settings UI plugin.
+ */
 @AutoPlugin
 class SettingsPlugin : Plugin {
 
@@ -20,6 +27,7 @@ class SettingsPlugin : Plugin {
             "org.twonote.io.workspace.*",
         ),
         subscribedEvents = listOf("file_changed"),
+        publishedEvents = listOf("**.setting.changed"),  // Publishes setting change events for all namespaces
     )
 
     override suspend fun load(kernel: TwoNoteKernel) {

@@ -22,8 +22,20 @@ enum class Contrast {
 }
 
 /**
- * Root theme composable for the application. Delegates to the appropriate theme composable
- * based on [theme].
+ * Data class holding all color schemes for a theme.
+ */
+data class ThemeColorSchemes(
+    val standardLight: ColorScheme,
+    val standardDark: ColorScheme,
+    val mediumLight: ColorScheme,
+    val mediumDark: ColorScheme,
+    val highLight: ColorScheme,
+    val highDark: ColorScheme
+)
+
+/**
+ * Root theme composable for the application. Selects color schemes based on [theme]
+ * and applies them via [TwoNoteThemeContent].
  *
  * @param theme The active [AppTheme]. Defaults to [AppTheme.DHBW].
  * @param darkTheme Whether to apply dark color schemes. Defaults to the system setting.
@@ -37,10 +49,22 @@ fun TwoNoteTheme(
     contrast: Contrast = Contrast.STANDARD,
     content: @Composable () -> Unit
 ) {
-    when (theme) {
-        AppTheme.DHBW -> DhbwTheme(darkTheme = darkTheme, contrast = contrast, content = content)
-        AppTheme.FOREST -> ForestTheme(darkTheme = darkTheme, contrast = contrast, content = content)
+    val (standardLight, standardDark, mediumLight, mediumDark, highLight, highDark) = when (theme) {
+        AppTheme.DHBW -> DhbwTheme.colorSchemes()
+        AppTheme.FOREST -> ForestTheme.colorSchemes()
     }
+    
+    TwoNoteThemeContent(
+        darkTheme = darkTheme,
+        contrast = contrast,
+        standardLight = standardLight,
+        standardDark = standardDark,
+        mediumLight = mediumLight,
+        mediumDark = mediumDark,
+        highLight = highLight,
+        highDark = highDark,
+        content = content
+    )
 }
 
 /**

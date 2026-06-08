@@ -34,17 +34,6 @@ import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 
 /**
- * Represents an item in a dropdown menu.
- *
- * @property key Unique identifier for the item
- * @property name Display text shown in the dropdown
- */
-data class DropdownItem(
-    val key: String,
-    val name: String
-)
-
-/**
  * Material 3 dropdown menu with outlined text field trigger.
  *
  * Displays a read-only text field that opens a popup menu when clicked. The menu appears below the trigger
@@ -61,10 +50,10 @@ data class DropdownItem(
 @Composable
 fun TwoNoteDropdown(
     title: String,
-    items: List<DropdownItem>,
-    onItemSelected: (DropdownItem) -> Unit,
+    items: List<String>,
+    onItemSelected: (String) -> Unit,
     modifier: Modifier = Modifier.width(225.dp),
-    selectedItem: DropdownItem? = null,
+    selectedItem: String? = null,
     trailingIcon: @Composable ((Boolean) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -73,7 +62,7 @@ fun TwoNoteDropdown(
 
     Box(modifier = modifier) {
         OutlinedTextField(
-            value = selectedItem?.name ?: "",
+            value = selectedItem ?: "",
             onValueChange = {},
             readOnly = true,
             label = { Text(title) },
@@ -133,7 +122,7 @@ fun TwoNoteDropdown(
                         ) {
                             items.forEach { item ->
                                 DropdownMenuItem(
-                                    text = { Text(item.name) },
+                                    text = { Text(item) },
                                     onClick = {
                                         onItemSelected(item)
                                         expanded = false
