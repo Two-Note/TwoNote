@@ -7,16 +7,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.twonote.api.LocalAppKernel
+import org.twonote.api.extensions.getSetting
+import org.twonote.api.models.SettingScope
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.layout.CompactLayout
 import org.twonote.plugins.ui.layout.ExpandedLayout
 import org.twonote.plugins.ui.layout.LandscapeCompactLayout
+import org.twonote.plugins.ui.theme.AppTheme
 import org.twonote.plugins.ui.theme.TwoNoteTheme
 import androidx.compose.runtime.key
 
@@ -38,6 +43,28 @@ import androidx.compose.runtime.key
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RootLayout(uiManager: UIManager) {
+    val kernel = LocalAppKernel.current
+
+    LaunchedEffect(Unit) {
+        val isDarkTheme = kernel.getSetting(
+            key = "darkTheme",
+            scope = SettingScope.GLOBAL
+        )
+        uiManager.darkTheme = when (val v = isDarkTheme.getOrNull()) {
+            is Boolean -> v
+            is String -> v.toBooleanStrictOrNull()
+            else -> null
+        }
+        val theme = kernel.getSetting(
+            key = "colorTheme",
+            scope = SettingScope.GLOBAL
+        )
+        uiManager.appTheme = when (val v = theme.getOrNull()) {
+            is String -> AppTheme.valueOf(v.uppercase())
+            else -> AppTheme.DHBW
+        }
+    }
+
     val darkTheme = uiManager.darkTheme ?: isSystemInDarkTheme()
 
     TwoNoteTheme(

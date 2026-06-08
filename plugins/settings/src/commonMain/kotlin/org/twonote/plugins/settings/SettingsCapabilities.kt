@@ -7,6 +7,7 @@ import org.twonote.api.models.FileWriteRequest
 import org.twonote.api.models.SettingRequest
 import org.twonote.api.models.SettingScope
 import org.twonote.api.models.SettingWrite
+import org.twonote.api.models.SettingChangeEvent
 import org.twonote.api.models.AbsoluteSettingRequest
 import org.twonote.api.models.AbsoluteSettingWrite
 import org.twonote.api.extensions.registerCapability
@@ -121,12 +122,24 @@ internal suspend fun TwoNoteKernel.registerSettingsCapabilities(
         val cache = cacheFor(req.scope)
         cache.getOrPut(callerNamespace) { mutableMapOf() }[req.key] = req.value
         saveFor(req.scope)
+        
+        // Publish setting change event to notify the owning plugin
+        publishEvent(
+            "$callerNamespace.setting.changed",
+            SettingChangeEvent(callerNamespace, req.key, req.value, req.scope)
+        )
     }
 
     registerCapability<SettingRequest, Unit>("delete", CapabilityVisibility.PUBLIC) { req ->
         val cache = cacheFor(req.scope)
         cache[callerNamespace]?.remove(req.key)
         saveFor(req.scope)
+        
+        // Publish setting change event (value = null for delete)
+        publishEvent(
+            "$callerNamespace.setting.changed",
+            SettingChangeEvent(callerNamespace, req.key, null, req.scope)
+        )
     }
 
     registerCapability<AbsoluteSettingRequest, Any?>("getAbsolute", CapabilityVisibility.PROTECTED) { req ->
@@ -138,12 +151,24 @@ internal suspend fun TwoNoteKernel.registerSettingsCapabilities(
         val cache = cacheFor(req.scope)
         cache.getOrPut(req.namespace) { mutableMapOf() }[req.key] = req.value
         saveFor(req.scope)
+        
+        // Publish setting change event for the target namespace
+        publishEvent(
+            "${req.namespace}.setting.changed",
+            SettingChangeEvent(req.namespace, req.key, req.value, req.scope)
+        )
     }
 
     registerCapability<AbsoluteSettingRequest, Unit>("deleteAbsolute", CapabilityVisibility.PROTECTED) { req ->
         val cache = cacheFor(req.scope)
         cache[req.namespace]?.remove(req.key)
         saveFor(req.scope)
+        
+        // Publish setting change event for the target namespace (value = null for delete)
+        publishEvent(
+            "${req.namespace}.setting.changed",
+            SettingChangeEvent(req.namespace, req.key, null, req.scope)
+        )
     }
 
     registerCapability<SettingScope, Map<String, List<String>>>("listAll", CapabilityVisibility.PROTECTED) { scope ->

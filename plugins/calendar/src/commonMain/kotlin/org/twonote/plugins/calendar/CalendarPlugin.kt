@@ -48,6 +48,7 @@ class CalendarPlugin : Plugin {
                 entries = listOf(
                     SchemaEntry(
                         key = "icalUrl",
+                        displayName = "iCal URL",
                         type = SettingType.STRING,
                         description = "iCal URL for calendar events",
                         uiHint = UIHint.TEXT_FIELD,

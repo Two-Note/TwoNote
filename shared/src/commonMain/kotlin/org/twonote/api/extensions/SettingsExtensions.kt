@@ -1,8 +1,12 @@
 package org.twonote.api.extensions
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.twonote.api.TwoNoteKernel
 import org.twonote.api.models.SecretRequest
 import org.twonote.api.models.SecretWrite
+import org.twonote.api.models.SettingChangeEvent
 import org.twonote.api.models.SettingRequest
 import org.twonote.api.models.SettingScope
 import org.twonote.api.models.SettingWrite
@@ -158,4 +162,49 @@ suspend inline fun TwoNoteKernel.listSettingSchemas(): Result<List<SettingsSchem
         action = "listSchemas",
         payload = Unit,
     )
+}
+
+/**
+ * Converts an event value to the target type T, handling String-to-primitive conversions.
+ */
+@PublishedApi
+internal inline fun <reified T : Any> coerceSettingValue(value: Any?): T? {
+    return when (value) {
+        is T -> value
+        is String -> when (T::class) {
+            Boolean::class -> value.toBooleanStrictOrNull() as? T
+            Int::class -> value.toIntOrNull() as? T
+            Double::class -> value.toDoubleOrNull() as? T
+            Long::class -> value.toLongOrNull() as? T
+            else -> null
+        }
+        else -> null
+    }
+}
+
+/**
+ * Subscribes to changes for a specific setting.
+ *
+ * When the specified setting changes in the target namespace, the handler is invoked
+ * on the Main dispatcher (suitable for updating Compose state).
+ *
+ * @param namespace The namespace of the plugin whose setting to watch (e.g., "org.twonote.ui").
+ *                  Use "**" to watch settings from any namespace (not recommended for performance).
+ * @param key The setting key to watch for changes.
+ * @param handler The callback invoked with the new value when the setting changes.
+ *                The value will be coerced to type T if possible, or null if type mismatch.
+ */
+inline fun <reified T : Any> TwoNoteKernel.onSettingChanged(
+    namespace: String,
+    key: String,
+    crossinline handler: (T?) -> Unit
+) {
+    val topic = if (namespace == "**") "**.setting.changed" else "$namespace.setting.changed"
+    subscribe<SettingChangeEvent>(topic) { event ->
+        if (event.key == key) {
+            CoroutineScope(Dispatchers.Main).launch {
+                handler(coerceSettingValue<T>(event.value))
+            }
+        }
+    }
 }

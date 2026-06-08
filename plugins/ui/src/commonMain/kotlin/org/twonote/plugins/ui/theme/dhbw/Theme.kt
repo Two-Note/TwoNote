@@ -236,27 +236,15 @@ private val highContrastDarkScheme = darkColorScheme(
 )
 
 /**
- * Applies the DHBW color theme via [TwoNoteThemeContent].
- *
- * @param darkTheme Whether to use dark color schemes. Defaults to the system setting.
- * @param contrast The [Contrast] level for color scheme selection. Defaults to [Contrast.STANDARD].
- * @param content The composable content rendered within this theme.
+ * Object providing access to DHBW theme color schemes.
  */
-@Composable
-fun DhbwTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    contrast: Contrast = Contrast.STANDARD,
-    content: @Composable () -> Unit
-) {
-    TwoNoteThemeContent(
-        darkTheme = darkTheme,
-        contrast = contrast,
+object DhbwTheme {
+    fun colorSchemes() = org.twonote.plugins.ui.theme.ThemeColorSchemes(
         standardLight = lightScheme,
         standardDark = darkScheme,
         mediumLight = mediumContrastLightScheme,
         mediumDark = mediumContrastDarkScheme,
         highLight = highContrastLightScheme,
-        highDark = highContrastDarkScheme,
-        content = content
+        highDark = highContrastDarkScheme
     )
 }

@@ -97,7 +97,7 @@ fun CalendarScreen(context: UIContext) {
             }
         )
     } else {
-        CalendarContent(icalUrl = icalUrl!!, context = context, kernel = kernel)
+        CalendarContent(icalUrl = icalUrl!!)
     }
 }
 
@@ -252,7 +252,7 @@ private fun UrlSetupContent(onSave: (String) -> Unit) {
 
 /** Week calendar view with day headers, time grid, and events loaded from [icalUrl]. */
 @Composable
-private fun CalendarContent(icalUrl: String, context: UIContext, kernel: org.twonote.api.TwoNoteKernel) {
+private fun CalendarContent(icalUrl: String) {
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val scope = rememberCoroutineScope()
 

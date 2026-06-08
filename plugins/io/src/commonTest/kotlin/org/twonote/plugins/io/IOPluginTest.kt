@@ -10,9 +10,9 @@ import org.twonote.api.extensions.sendRequest
 import org.twonote.api.models.FileOperation
 import org.twonote.api.models.FileRenameRequest
 import org.twonote.api.plugin.PluginMeta
-import org.twonote.kernel.logging.ConsoleLogger
 import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.NamespacedTwoNoteKernel
+import org.twonote.kernel.logging.ConsoleLogger
 import kotlin.test.BeforeTest
 import kotlin.test.*
 
