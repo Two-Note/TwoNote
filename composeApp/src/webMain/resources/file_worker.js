@@ -112,6 +112,13 @@ self.onmessage = async (event) => {
                 self.postMessage({ id, list });
                 break;
 
+            case 'LIST_RECURSIVE': {
+                if (!root) throw new Error('OPFS not initialized');
+                const recursiveList = await listRecursive(path);
+                self.postMessage({ id, list: recursiveList });
+                break;
+            }
+
             default:
                 throw new Error(`Unknown message type: ${type}`);
         }
@@ -193,6 +200,34 @@ async function deleteFile(path) {
 async function createDirectory(path) {
     const pathParts = path.split('/').filter(p => p);
     await ensurePath(root, pathParts);
+}
+
+/**
+ * Recursively list all files under a directory (depth-first, files only, no directories).
+ * Returns full absolute paths like "/dir/sub/file.txt".
+ */
+async function listRecursive(path) {
+    const pathParts = path.split('/').filter(p => p);
+    let currentDir = root;
+    for (const part of pathParts) {
+        currentDir = await currentDir.getDirectoryHandle(part);
+    }
+
+    const result = [];
+
+    async function traverse(dirHandle, dirPath) {
+        for await (const [name, handle] of dirHandle.entries()) {
+            const fullEntryPath = dirPath + '/' + name;
+            if (handle.kind === 'directory') {
+                await traverse(handle, fullEntryPath);
+            } else {
+                result.push(fullEntryPath);
+            }
+        }
+    }
+
+    await traverse(currentDir, path);
+    return result;
 }
 
 /**

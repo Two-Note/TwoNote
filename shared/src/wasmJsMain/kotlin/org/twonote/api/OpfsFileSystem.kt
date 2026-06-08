@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import okio.FileHandle
 import okio.FileSystem
 import okio.Path
+import okio.Path.Companion.toPath
 import okio.Sink
 import okio.Source
 import kotlin.js.JsAny
@@ -140,6 +141,12 @@ class OpfsFileSystem : FileSystem() {
         checkError(id)
     }
 
+    suspend fun createDirectoryAsync(path: Path) {
+        awaitInit()
+        val id = postWorkerMessage("MKDIR", path.toString())
+        checkError(id)
+    }
+
     suspend fun existsAsync(path: Path): Boolean {
         awaitInit()
         val id = postWorkerMessage("EXISTS", path.toString())
@@ -153,6 +160,21 @@ class OpfsFileSystem : FileSystem() {
         awaitInit()
         val id = postWorkerMessage("DELETE", path.toString())
         checkError(id)
+    }
+
+    suspend fun listRecursiveAsync(path: Path): List<Path> {
+        awaitInit()
+        val id = postWorkerMessage("LIST_RECURSIVE", path.toString())
+        val response = awaitResponse(id)
+        val error = getResponseError(response)
+        if (error != null) throw Exception(error.toString())
+
+        val length = getResponseListLength(response)
+        val result = mutableListOf<Path>()
+        for (i in 0 until length) {
+            result.add(getResponseListElement(response, i).toString().toPath())
+        }
+        return result
     }
 
     suspend fun listAsync(dir: Path): List<Path> {

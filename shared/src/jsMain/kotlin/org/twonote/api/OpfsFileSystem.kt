@@ -85,6 +85,10 @@ class OpfsFileSystem : FileSystem() {
         val u8array = Uint8Array(data.toTypedArray())
         sendMessageAndAwaitResponse("WRITE", path.toString(), u8array)
     }
+
+    suspend fun createDirectoryAsync(path: Path) {
+        sendMessageAndAwaitResponse("MKDIR", path.toString())
+    }
     suspend fun existsAsync(path: Path): Boolean {
         val response = sendMessageAndAwaitResponse("EXISTS", path.toString())
         return response.exists as Boolean
@@ -92,6 +96,12 @@ class OpfsFileSystem : FileSystem() {
     suspend fun deleteAsync(path: Path) {
         sendMessageAndAwaitResponse("DELETE", path.toString())
     }
+    suspend fun listRecursiveAsync(path: Path): List<Path> {
+        val response = sendMessageAndAwaitResponse("LIST_RECURSIVE", path.toString())
+        val filesArray = response.list.unsafeCast<Array<String>>()
+        return filesArray.map { it.toPath() }
+    }
+
     suspend fun listAsync(dir: Path): List<Path> {
         val response = sendMessageAndAwaitResponse("LIST", dir.toString())
 

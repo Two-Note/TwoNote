@@ -10,6 +10,8 @@ actual suspend fun FileSystem.readAsync(path: Path): ByteArray {
 }
 actual suspend fun FileSystem.writeAsync(path: Path, data: ByteArray) {
     withContext(Dispatchers.IO) {
+        val parent = path.parent
+        if (parent != null) createDirectories(parent)
         write(path) { write(data) }
     }
 }
@@ -26,5 +28,15 @@ actual suspend fun FileSystem.deleteAsync(path: Path) {
 actual suspend fun FileSystem.listAsync(path: Path): List<Path> {
     return withContext(Dispatchers.IO) {
         list(path)
+    }
+}
+actual suspend fun FileSystem.createDirectoryAsync(path: Path): Unit {
+    return withContext(Dispatchers.IO) {
+        createDirectory(path)
+    }
+}
+actual suspend fun FileSystem.listRecursiveAsync(path: Path): List<Path> {
+    return withContext(Dispatchers.IO) {
+        listRecursively(path).toList()
     }
 }
