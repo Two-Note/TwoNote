@@ -40,3 +40,18 @@ actual suspend fun FileSystem.listAsync(path: Path): List<Path> {
         return list(path)
     }
 }
+
+actual suspend fun FileSystem.createDirectoryAsync(path: Path): Unit {
+    if (this is OpfsFileSystem) {
+        return this.createDirectoryAsync(path)
+    } else {
+        return createDirectory(path)
+    }
+}
+actual suspend fun FileSystem.listRecursiveAsync(path: Path): List<Path> {
+    return if (this is OpfsFileSystem) {
+        this.listRecursiveAsync(path)
+    } else {
+        listRecursively(path).toList()
+    }
+}
