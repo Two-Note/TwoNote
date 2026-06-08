@@ -4,12 +4,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.twonote.api.HostEnv
 import org.twonote.api.SecurityException
 import org.twonote.api.extensions.sendRequest
 import org.twonote.api.models.FileOperation
 import org.twonote.api.models.FileRenameRequest
 import org.twonote.api.plugin.PluginMeta
-import org.twonote.kernel.ConsoleLogger
+import org.twonote.kernel.logging.ConsoleLogger
 import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.NamespacedTwoNoteKernel
 import kotlin.test.BeforeTest
@@ -24,6 +25,9 @@ class IOPluginTest {
 
     @BeforeTest
     fun setup() = runTest {
+        initTestHostEnv()
+        HostEnv.ensureDirectoriesExist()
+
         // Initialize kernel with test dispatcher
         rootKernel = CoreTwoNoteKernel(
             CoroutineScope(UnconfinedTestDispatcher()),

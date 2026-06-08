@@ -11,8 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import org.twonote.icons.AppSvgIcon
-import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.UIManager
 
 /**
@@ -118,7 +116,7 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
                             expanded = true,
                             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
                         ) {
-                            uiManager.toolbarTop.forEach { it.factory.Render(it.context) }
+                            uiManager.activeToolbarTop.value.forEach { it.factory.Render(it.context) }
                             if (uiManager.toolbarBottom.isNotEmpty()) {
                                 Spacer(modifier = Modifier.weight(1f))
                                 uiManager.toolbarBottom.reversed()

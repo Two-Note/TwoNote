@@ -21,8 +21,19 @@ class InfoPlugin : Plugin {
         description = "Provides app info like version",
         namespace = "org.twonote.info",
         version = "1.0.0",
-        capabilities = listOf("org.twonote.ui.open"),
-        dependencies = listOf("org.twonote.ui@^1.0.0")
+        capabilities = listOf(
+            "org.twonote.ui.open",
+            "org.twonote.editor.open",
+            "org.twonote.editor.getAvailableLayers",
+            "org.twonote.editor.createDocument",
+            "org.twonote.io.workspace.read",
+            "org.twonote.io.workspace.write",
+        ),
+        dependencies = listOf(
+            "org.twonote.ui@^1.0.0",
+            "org.twonote.editor@^1.0.0",
+            "org.twonote.io@^1.0.0",
+        ),
     )
 
     override suspend fun load(kernel: TwoNoteKernel) {

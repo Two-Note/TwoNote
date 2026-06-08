@@ -203,13 +203,7 @@ private fun TabBar(uiManager: UIManager) {
                             )
                             IconButton(
                                 onClick = {
-                                    val idx = uiManager.centerTabs.indexOf(tab)
-                                    uiManager.centerTabs.remove(element = tab)
-                                    if (tab.id == uiManager.activeTabId) {
-                                        uiManager.activeTabId = uiManager.centerTabs.getOrNull(
-                                            index = (idx - 1).coerceAtLeast(minimumValue = 0)
-                                        )?.id
-                                    }
+                                    uiManager.closeTab(tab.id)
                                 },
                                 shape = RoundedCornerShape(percent = 20),
                                 modifier = Modifier.size(18.dp),
@@ -314,7 +308,7 @@ fun ExpandedLayout(uiManager: UIManager) {
                     )
                 }
                 Spacer(modifier = Modifier.height(16.dp))
-                uiManager.toolbarTop.forEach { it.factory.Render(it.context) }
+                uiManager.activeToolbarTop.value.forEach { it.factory.Render(it.context) }
                 Spacer(modifier = Modifier.weight(1f))
                 uiManager.toolbarBottom.reversed().forEach { it.factory.Render(it.context) }
             }

@@ -1,0 +1,47 @@
+package org.twonote.plugins.editor.models
+
+import kotlinx.coroutines.flow.StateFlow
+
+/**
+ * Sandbox interface providing controlled access to editor services for a layer instance.
+ *
+ * Implemented by the editor framework and passed to [LayerInstance] at construction time.
+ * Layer implementations interact with the editor exclusively through this interface.
+ */
+interface LayerContext {
+    /** The unique identifier of this editor session instance. */
+    val instanceId: String
+
+    /** The currently active mode ID as a reactive [StateFlow]. */
+    val activeModeId: StateFlow<String>
+
+    /** Whether the document is currently read-only. */
+    val isReadOnly: StateFlow<Boolean>
+
+    /** Current scroll offset in pixels for coordinate synchronization across layers. */
+    val scrollOffset: StateFlow<Int>
+
+    /** Current viewport height in pixels. Updated by the editor container. */
+    val viewportHeight: StateFlow<Int>
+
+    /** Requests input focus for this layer. */
+    fun requestFocus()
+
+    /** Dispatches a mode change to the editor session. */
+    fun dispatchModeChange(newMode: String)
+
+    /** Updates the scroll offset (typically called by scrollable layers like markdown). */
+    fun updateScrollOffset(offset: Int)
+
+    /**
+     * Reports this layer's content height in pixels.
+     * The editor framework tracks the maximum across all layers for scroll bounds.
+     */
+    fun reportContentHeight(height: Int)
+
+    /**
+     * Queries the serialized state of another layer by its global layer ID.
+     * Returns `null` if the layer is not found.
+     */
+    fun queryLayerState(globalLayerId: String): String?
+}

@@ -1,6 +1,5 @@
 package org.twonote.plugins.ui
 
-import androidx.compose.material3.MaterialTheme
 import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.CapabilityVisibility
 import org.twonote.api.CoreUISlots
@@ -11,9 +10,6 @@ import org.twonote.api.TwoNoteKernel
 import org.twonote.api.UIContext
 import org.twonote.api.extensions.registerCapability
 import org.twonote.api.extensions.sendRequest
-import org.twonote.icons.AppSvgIcon
-import androidx.compose.material3.Text
-import org.twonote.icons.IconSize
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -49,7 +45,7 @@ class UIPlugin : Plugin {
      */
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun load(kernel: TwoNoteKernel) {
-        val uiManager = UIManager()
+        val uiManager = UIManager(kernel)
 
         kernel.registerCapability<Map<String, Any>, Boolean>("open", CapabilityVisibility.PROTECTED) { payloadRaw ->
             val payload = payloadRaw as? Map<*, *>
@@ -89,7 +85,11 @@ class UIPlugin : Plugin {
                 CoreUISlots.LEFT_SIDEBAR -> uiManager.leftSidebar = component
                 CoreUISlots.RIGHT_SIDEBAR -> uiManager.rightSidebar = component
                 CoreUISlots.POPUP -> uiManager.popup = component
-                CoreUISlots.TOOLBAR_TOP -> uiManager.toolbarTop.add(component)
+                CoreUISlots.TOOLBAR_TOP -> {
+                    if (uiManager.toolbarTop.none { it.id == id }) {
+                        uiManager.toolbarTop.add(component)
+                    }
+                }
                 CoreUISlots.TOOLBAR_BOTTOM -> uiManager.toolbarBottom.add(component)
                 CoreUISlots.COMPACT_TOP_BAR_LEFT -> uiManager.compactTopBarLeft.add(component)
                 CoreUISlots.COMPACT_TOP_BAR_RIGHT -> uiManager.compactTopBarRight.add(component)
@@ -182,6 +182,38 @@ class UIPlugin : Plugin {
             }
 
             removed
+        }
+
+        // -------------------------------------------------------------------
+        // updateTab — PROTECTED
+        // Allows a plugin to update a tab's display info (e.g., after a file
+        // rename). Payload keys:
+        //   - oldTabId: the current tab identifier (file path used to look up
+        //     the tab in centerTabs by matching context.payload.fileName)
+        //   - newTabId: the new file path to display as the tab's fileName
+        //   - newTitle: the short display name for the tab bar
+        // -------------------------------------------------------------------
+        kernel.registerCapability<Map<String, Any>, Unit>(
+            name = "updateTab",
+            visibility = CapabilityVisibility.PROTECTED
+        ) { payload ->
+            val oldTabId = payload["oldTabId"] as? String ?: return@registerCapability
+            val newTabId = payload["newTabId"] as? String ?: return@registerCapability
+            val newTitle = payload["newTitle"] as? String ?: return@registerCapability
+
+            val idx = uiManager.centerTabs.indexOfFirst {
+                it.id == oldTabId
+            }
+            if (idx == -1) return@registerCapability
+
+            val tab = uiManager.centerTabs[idx]
+            val updatedContext = tab.context.copy()
+            val updatedTab = tab.copy(context = updatedContext)
+            uiManager.centerTabs[idx] = updatedTab
+
+            if (uiManager.activeTabId == tab.id) {
+                uiManager.activeFileName = newTitle
+            }
         }
 
         kernel.sendRequest<Unit>(

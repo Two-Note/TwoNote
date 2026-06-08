@@ -114,6 +114,10 @@ kotlin {
             implementation(project(":plugins:io"))
             implementation(project(":plugins:sync"))
             implementation(project(":plugins:calendar"))
+            implementation(project(":plugins:editor"))
+
+            implementation(project(":plugins:markdown"))
+            implementation(project(":plugins:pen"))
 
             implementation(project(":icons"))
 
