@@ -11,6 +11,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.twonote.api.UIContext
+import org.twonote.components.ButtonType
+import org.twonote.components.TwoNoteButton
 
 @Composable
 internal fun LoginScreen(
@@ -69,27 +71,17 @@ internal fun LoginScreen(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { viewModel.retry() }) {
-                        Text("Try again")
-                    }
+                    TwoNoteButton(onClick = { viewModel.retry() }, text = "Try again")
                 }
 
                 else -> {
-                    Button(
+                    TwoNoteButton(
+                        text = if (state is LoginState.WaitingForCallback) "Signing in..." else "Sign in with OIDC",
+                        onClick = { viewModel.login() },
                         modifier = Modifier.height(48.dp),
                         enabled = state != LoginState.WaitingForCallback,
-                        onClick = { viewModel.login() }
-                    ) {
-                        if (state is LoginState.WaitingForCallback) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(24.dp),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                strokeWidth = 2.dp
-                            )
-                        } else {
-                            Text("Sign in with OIDC")
-                        }
-                    }
+                        type = ButtonType.PRIMARY
+                    )
                 }
             }
 

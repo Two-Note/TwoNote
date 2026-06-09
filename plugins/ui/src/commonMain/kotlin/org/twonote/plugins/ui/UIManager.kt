@@ -70,7 +70,7 @@ class UIManager(private val kernel: TwoNoteKernel) {
     var rightSidebarWidth by mutableStateOf(250f)
 
     /** Whether the left sidebar is hidden; toggled via toolbar button. */
-    var leftSidebarCollapsed by mutableStateOf(false)
+    var leftSidebarCollapsed by mutableStateOf(true)
 
     /** Whether the right sidebar is hidden; defaults to collapsed. */
     var rightSidebarCollapsed by mutableStateOf(true)

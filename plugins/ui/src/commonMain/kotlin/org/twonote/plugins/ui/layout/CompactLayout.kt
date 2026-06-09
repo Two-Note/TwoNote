@@ -5,11 +5,13 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.UIManager
@@ -99,8 +101,11 @@ fun CompactLayout(uiManager: UIManager) {
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(paddingValues)
+                        .imePadding()
                 ) {
-                    activeTab.factory.Render(activeTab.context)
+                    SelectionContainer {
+                        activeTab.factory.Render(activeTab.context)
+                    }
 
                     AnimatedVisibility(
                         visible = !uiManager.leftSidebarCollapsed,
@@ -112,7 +117,11 @@ fun CompactLayout(uiManager: UIManager) {
                                 .fillMaxSize()
                                 .background(MaterialTheme.colorScheme.surface)
                         ) {
-                            uiManager.leftSidebar?.factory?.Render(uiManager.leftSidebar!!.context)
+                            uiManager.leftSidebar?.let { component ->
+                                SelectionContainer {
+                                    component.factory.Render(component.context)
+                                }
+                            }
                         }
                     }
 
@@ -126,7 +135,11 @@ fun CompactLayout(uiManager: UIManager) {
                                 .fillMaxSize()
                                 .background(MaterialTheme.colorScheme.surface)
                         ) {
-                            uiManager.rightSidebar?.factory?.Render(uiManager.rightSidebar!!.context)
+                            uiManager.rightSidebar?.let { component ->
+                                SelectionContainer {
+                                    component.factory.Render(component.context)
+                                }
+                            }
                         }
                     }
                 }
@@ -135,7 +148,8 @@ fun CompactLayout(uiManager: UIManager) {
                 BottomAppBar {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (uiManager.leftSidebarCollapsed) {
                             uiManager.activeToolbarTop.value.forEach { component ->
@@ -152,10 +166,12 @@ fun CompactLayout(uiManager: UIManager) {
             }
         )
     } else {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().imePadding()) {
             val sidebar = uiManager.leftSidebar
             if (sidebar != null) {
-                sidebar.factory.Render(sidebar.context)
+                SelectionContainer {
+                    sidebar.factory.Render(sidebar.context)
+                }
             } else {
                 Text(
                     text = "No content",

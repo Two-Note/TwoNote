@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,7 +66,9 @@ private fun ResizableSidebar(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            component.factory.Render(component.context)
+            SelectionContainer {
+                component.factory.Render(component.context)
+            }
         }
 
         if (side == SidebarSide.LEFT) {
@@ -258,7 +261,7 @@ private fun TabBar(uiManager: UIManager) {
 @Composable
 fun ExpandedLayout(uiManager: UIManager) {
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         // --- TAB BAR ---
 
         Row(
@@ -293,7 +296,7 @@ fun ExpandedLayout(uiManager: UIManager) {
                     .background(color = MaterialTheme.colorScheme.surfaceVariant)
                     .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 IconButton(
                     onClick = { uiManager.leftSidebarCollapsed = !uiManager.leftSidebarCollapsed },
@@ -319,7 +322,9 @@ fun ExpandedLayout(uiManager: UIManager) {
                 Box(modifier = Modifier.fillMaxSize().padding(all = 8.dp)) {
                     val activeTab = uiManager.getActiveCenterTab()
                     if (activeTab != null) {
-                        activeTab.factory.Render(activeTab.context)
+                        SelectionContainer {
+                            activeTab.factory.Render(activeTab.context)
+                        }
                     } else {
                         Text("No open files", modifier = Modifier.align(Alignment.Center))
                     }
