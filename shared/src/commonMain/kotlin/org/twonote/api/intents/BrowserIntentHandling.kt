@@ -18,9 +18,15 @@ object BrowserIntentCapability {
  * Request payload for [BrowserIntentCapability.OPEN_WITH_REDIRECT].
  *
  * @property openUrl Target website URL to open (without `redirect_uri` parameter).
+ * @property intentPath The path segment appended to the platform redirect URI after the
+ *   plugin namespace (default: `"callback"`).
+ * @property redirectParamName The query parameter name used to pass the redirect URI
+ *   to the authorization server (default: `"redirect_uri"`).
  */
 data class OpenBrowserWithRedirectRequest(
     val openUrl: String,
+    val intentPath: String = "callback",
+    val redirectParamName: String = "redirect_uri",
 )
 
 

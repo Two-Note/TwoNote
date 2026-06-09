@@ -17,8 +17,8 @@ actual suspend fun installBrowserIntentHandling(kernel: CoreTwoNoteKernel) {
         val request = payload as? OpenBrowserWithRedirectRequest
             ?: error("Invalid payload for ${BrowserIntentCapability.OPEN_WITH_REDIRECT}")
 
-        val redirectUri = "${window.location.origin}?intent=/${callerNamespace}/callback"
-        val openUrl = appendQueryParam(request.openUrl, "redirect_uri", redirectUri)
+        val redirectUri = "${window.location.origin}/${callerNamespace}/${request.intentPath}"
+        val openUrl = appendQueryParam(request.openUrl, request.redirectParamName, redirectUri)
 
         window.location.href = openUrl
         suspendCancellableCoroutine<String> { }

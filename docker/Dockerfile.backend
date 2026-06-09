@@ -1,31 +1,30 @@
 # ── Stage 1: Build ────────────────────────────────────────────────────────────
-FROM eclipse-temurin:21-jdk AS builder
+FROM gradle:8.14.3-jdk21 AS builder
 RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 ARG APP_VERSION=local-build
-# Copy Gradle wrapper and config first for better layer caching
-COPY gradlew gradlew.bat ./
+
+ENV GRADLE_OPTS="-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
+
+# Copy Gradle config first for better layer caching
 COPY gradle/ gradle/
 COPY gradle.properties settings.gradle.kts build.gradle.kts ./
 COPY .git ./.git
 
-# Copy all sub-project build files
+# Copy sub-project build files
 COPY server/build.gradle.kts server/
 COPY shared/build.gradle.kts shared/
-COPY plugins/ plugins/
-COPY plugins-processor/build.gradle.kts plugins-processor/
 
 # Download dependencies (cached as long as build files don't change)
-RUN ./gradlew :server:installDist -Pversion=$APP_VERSION --no-daemon -x test
+RUN gradle :server:installDist -Pversion=$APP_VERSION --no-daemon -x test
 
 # Copy source
 COPY server/src server/src
 COPY shared/src shared/src
-COPY plugins-processor/src plugins-processor/src
 
 # Build the distribution
-RUN ./gradlew :server:installDist --no-daemon -x test
+RUN gradle :server:installDist --no-daemon -x test && rm -rf /root/.kotlin /tmp/kotlin-daemon* /tmp/.kotlin-daemon* /root/.gradle/daemon
 
 # ── Stage 2: Runtime ──────────────────────────────────────────────────────────
 FROM eclipse-temurin:21-jre
