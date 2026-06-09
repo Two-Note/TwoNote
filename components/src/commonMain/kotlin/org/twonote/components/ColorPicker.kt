@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import org.twonote.icons.IconSize
 import kotlin.math.max
 import kotlin.math.min
 
@@ -112,7 +113,7 @@ internal fun String.toColorOrNull(): Color? = try {
  * returning the updated [Color].
  */
 @Composable
-fun ColorPickerScreen( onColorSelected: (Color) -> Unit, actColor: Color) {
+fun ColorPickerScreen(onColorSelected: (Color) -> Unit, actColor: Color) {
     var showPicker by rememberSaveable { mutableStateOf(value = false) }
     var pickedColorArgb by rememberSaveable { mutableStateOf(value = actColor.toArgb()) }
     val pickedColor = remember(key1 = pickedColorArgb) { Color(pickedColorArgb) }
@@ -128,56 +129,52 @@ fun ColorPickerScreen( onColorSelected: (Color) -> Unit, actColor: Color) {
 
     BoxWithConstraints {
         val isCompact = maxWidth < 100.dp
-        val circleSize = if (isCompact) 32.dp else 50.dp
-        val anchorPadding = if (isCompact) Modifier.padding(horizontal = 6.dp, vertical = 8.dp)
-                            else Modifier.padding(all = 24.dp)
-        Box(modifier = anchorPadding) {
-            Box(
-                modifier = Modifier
-                    .size(circleSize)
-                    .shadow(elevation = 6.dp, shape = CircleShape)
-                    .clip(CircleShape)
-                    .background(pickedColor)
-                    .border(width = 3.dp, color = MaterialTheme.colorScheme.outlineVariant, CircleShape)
-                    .clickable { showPicker = !showPicker }
-            )
+        val circleSize = if (isCompact) IconSize.LARGE_MOBILE.value else IconSize.LARGE_DESKTOP.value
+        Box(
+            modifier = Modifier
+                .size(circleSize)
+                .shadow(elevation = 6.dp, shape = CircleShape)
+                .clip(CircleShape)
+                .background(pickedColor)
+                .border(width = 3.dp, color = MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                .clickable { showPicker = !showPicker }
+        )
 
-            if (showPicker) {
-                val horizontalOffset = with(receiver = density) { (circleSize + 8.dp).toPx().toInt() }
-                val verticalOffset = if (imeVisible) {
-                    -(imeBottomPx + with(receiver = density) { 16.dp.toPx() }.toInt())
-                } else {
-                    0
-                }
+        if (showPicker) {
+            val horizontalOffset = with(receiver = density) { (circleSize + 8.dp).toPx().toInt() }
+            val verticalOffset = if (imeVisible) {
+                -(imeBottomPx + with(receiver = density) { 16.dp.toPx() }.toInt())
+            } else {
+                0
+            }
 
-                Popup(
-                    alignment = Alignment.Center,
-                    offset = IntOffset(x = horizontalOffset, y = verticalOffset),
-                    onDismissRequest = { showPicker = false },
-                    properties = PopupProperties(
-                        focusable = true,
-                        dismissOnBackPress = true,
-                        dismissOnClickOutside = true,
-                        clippingEnabled = true
-                    )
+            Popup(
+                alignment = Alignment.Center,
+                offset = IntOffset(x = horizontalOffset, y = verticalOffset),
+                onDismissRequest = { showPicker = false },
+                properties = PopupProperties(
+                    focusable = true,
+                    dismissOnBackPress = true,
+                    dismissOnClickOutside = true,
+                    clippingEnabled = true
+                )
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .width(if (isWideScreen) 520.dp else 300.dp)
+                        .then(
+                            other = if (isWideScreen) Modifier.requiredHeight(180.dp)
+                            else Modifier.wrapContentHeight()
+                        ),
+                    shape = RoundedCornerShape(size = 24.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    tonalElevation = 6.dp,
+                    shadowElevation = 10.dp,
+                    border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .width(if (isWideScreen) 520.dp else 300.dp)
-                            .then(
-                                other = if (isWideScreen) Modifier.requiredHeight(180.dp)
-                                else Modifier.wrapContentHeight()
-                            ),
-                        shape = RoundedCornerShape(size = 24.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        tonalElevation = 6.dp,
-                        shadowElevation = 10.dp,
-                        border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
-                    ) {
-                        FullColorPicker(selectedColor = pickedColor) { newColor ->
-                            pickedColorArgb = newColor.toArgb()
-                            onColorSelected(newColor)
-                        }
+                    FullColorPicker(selectedColor = pickedColor) { newColor ->
+                        pickedColorArgb = newColor.toArgb()
+                        onColorSelected(newColor)
                     }
                 }
             }
@@ -353,7 +350,12 @@ internal fun ColorPickerSquare(hue: Float, saturation: Float, value: Float, onPo
             .fillMaxSize()
             .clip(shape = RoundedCornerShape(size = 12.dp))
             .drawWithCache {
-                val satBrush = Brush.horizontalGradient(colors = listOf(Color.White, Color.hsv(hue = hue, saturation = 1f, value = 1f)))
+                val satBrush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.White,
+                        Color.hsv(hue = hue, saturation = 1f, value = 1f)
+                    )
+                )
                 val valBrush = Brush.verticalGradient(colors = listOf(Color.Transparent, Color.Black))
                 onDrawBehind {
                     drawRect(satBrush)

@@ -2,6 +2,7 @@ package org.twonote.plugins.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -109,7 +110,9 @@ fun RootLayout(uiManager: UIManager) {
                                     title = title,
                                     maxHeight = sheetMaxHeight,
                                 ) {
-                                    component.factory.Render(component.context)
+                                    SelectionContainer {
+                                        component.factory.Render(component.context)
+                                    }
                                 }
                             }
                         } else {
@@ -168,7 +171,9 @@ fun RootLayout(uiManager: UIManager) {
                                                 ),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            component.factory.Render(component.context)
+                                            SelectionContainer {
+                                                component.factory.Render(component.context)
+                                            }
                                         }
                                     }
                                 }

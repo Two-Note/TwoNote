@@ -41,6 +41,8 @@ import org.twonote.api.models.CreateDocumentRequest
 import org.twonote.api.models.EditorOpenRequest
 import org.twonote.api.models.LayerPluginInfo
 import org.twonote.api.models.LayerType
+import org.twonote.components.ButtonType
+import org.twonote.components.TwoNoteButton
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -205,10 +207,10 @@ fun InfoScreen(context: UIContext) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                OutlinedButton(
+                TwoNoteButton(
                     onClick = {
                         val name = fileName.trim()
-                        if (name.isBlank()) return@OutlinedButton
+                        if (name.isBlank()) return@TwoNoteButton
                         scope.launch {
                             statusMessage = "Creating..."
                             try {
@@ -240,14 +242,14 @@ fun InfoScreen(context: UIContext) {
                     },
                     modifier = Modifier.weight(1f),
                     enabled = fileName.isNotBlank(),
-                ) {
-                    Text("Create File")
-                }
+                    text = "New File",
+                    type = ButtonType.SECONDARY
+                )
 
-                Button(
+                TwoNoteButton(
                     onClick = {
                         val name = fileName.trim()
-                        if (name.isBlank()) return@Button
+                        if (name.isBlank()) return@TwoNoteButton
                         scope.launch {
                             statusMessage = "Opening..."
                             try {
@@ -269,9 +271,9 @@ fun InfoScreen(context: UIContext) {
                     },
                     modifier = Modifier.weight(1f),
                     enabled = fileName.isNotBlank(),
-                ) {
-                    Text("Open File")
-                }
+                    text = "Open File",
+                    type = ButtonType.PRIMARY
+                )
             }
 
             // -- Status feedback -----------------------------------------------

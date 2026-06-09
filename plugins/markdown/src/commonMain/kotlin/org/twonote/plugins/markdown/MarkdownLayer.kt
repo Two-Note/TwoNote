@@ -124,7 +124,8 @@ class MarkdownLayer(
                 }
         }
 
-        // Gesture layer — always covers full viewport, no visual translation
+        // Gesture layer — captures drag gestures for panning, but does not
+        // consume pointer events so taps and text selection reach the editor.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -141,7 +142,6 @@ class MarkdownLayer(
                                         context.updateScrollOffset(
                                             context.scrollOffset.value - delta.y.toInt()
                                         )
-                                        ch.consume()
                                     }
                                 } while (ch != null && ch.pressed)
                             }

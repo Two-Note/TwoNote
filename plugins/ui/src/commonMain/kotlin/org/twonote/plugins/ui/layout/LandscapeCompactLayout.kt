@@ -5,12 +5,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import org.twonote.icons.AppSvgIcon
+import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.UIManager
 
 /**
@@ -31,7 +34,9 @@ private fun CenterContentWithSidebars(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxHeight()) {
-        activeTab.factory.Render(activeTab.context)
+        SelectionContainer {
+            activeTab.factory.Render(activeTab.context)
+        }
 
         AnimatedVisibility(
             visible = !uiManager.leftSidebarCollapsed,
@@ -43,7 +48,11 @@ private fun CenterContentWithSidebars(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surface)
             ) {
-                uiManager.leftSidebar?.factory?.Render(uiManager.leftSidebar!!.context)
+                uiManager.leftSidebar?.let { component ->
+                    SelectionContainer {
+                        component.factory.Render(component.context)
+                    }
+                }
             }
         }
 
@@ -57,7 +66,11 @@ private fun CenterContentWithSidebars(
                     .fillMaxSize()
                     .background(MaterialTheme.colorScheme.surface)
             ) {
-                uiManager.rightSidebar?.factory?.Render(uiManager.rightSidebar!!.context)
+                uiManager.rightSidebar?.let { component ->
+                    SelectionContainer {
+                        component.factory.Render(component.context)
+                    }
+                }
             }
         }
     }
@@ -87,23 +100,67 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
                 TopAppBar(
                     title = {
                         Text(
-                            text = uiManager.activeFileName ?: "Untitled",
+                            text = if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed)
+                                uiManager.activeFileName ?: "Untitled"
+                            else
+                                "Sidebar",
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     },
+                    navigationIcon = {
+                        if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed) {
+                            IconButton(onClick = { uiManager.leftSidebarCollapsed = false }) {
+                                AppSvgIcon(
+                                    name = "panelLeftOpen",
+                                    size = IconSize.LARGE_MOBILE,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else if (!uiManager.leftSidebarCollapsed) {
+                            IconButton(onClick = { uiManager.leftSidebarCollapsed = true }) {
+                                AppSvgIcon(
+                                    name = "panelLeftClose",
+                                    size = IconSize.LARGE_MOBILE,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!uiManager.rightSidebarCollapsed) {
+                            IconButton(onClick = { uiManager.rightSidebarCollapsed = true }) {
+                                AppSvgIcon(
+                                    name = "panelRightClose",
+                                    size = IconSize.LARGE_MOBILE,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else if (uiManager.leftSidebarCollapsed) {
+                            IconButton(onClick = { uiManager.rightSidebarCollapsed = false }) {
+                                AppSvgIcon(
+                                    name = "panelRightOpen",
+                                    size = IconSize.LARGE_MOBILE,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
+                        navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 )
             },
             content = { paddingValues ->
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(paddingValues),
+                        .padding(paddingValues)
+                        .imePadding(),
                 ) {
                     // --- VERTICAL FLOATING TOOLBAR ---
                     Box(
@@ -115,12 +172,19 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
                         VerticalFloatingToolbar(
                             expanded = true,
                             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            modifier = Modifier.width(48.dp),
                         ) {
-                            uiManager.activeToolbarTop.value.forEach { it.factory.Render(it.context) }
-                            if (uiManager.toolbarBottom.isNotEmpty()) {
-                                Spacer(modifier = Modifier.weight(1f))
-                                uiManager.toolbarBottom.reversed()
-                                    .forEach { it.factory.Render(it.context) }
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                uiManager.activeToolbarTop.value.forEach { it.factory.Render(it.context) }
+                                if (uiManager.toolbarBottom.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    uiManager.toolbarBottom.reversed()
+                                        .forEach { it.factory.Render(it.context) }
+                                }
                             }
                         }
                     }
@@ -135,10 +199,12 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
             },
         )
     } else {
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().imePadding()) {
             val sidebar = uiManager.leftSidebar
             if (sidebar != null) {
-                sidebar.factory.Render(sidebar.context)
+                SelectionContainer {
+                    sidebar.factory.Render(sidebar.context)
+                }
             } else {
                 Text(
                     text = "No content",

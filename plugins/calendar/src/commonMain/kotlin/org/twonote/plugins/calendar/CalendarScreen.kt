@@ -53,6 +53,8 @@ import org.twonote.api.LocalAppKernel
 import org.twonote.api.UIContext
 import org.twonote.api.extensions.getSetting
 import org.twonote.api.extensions.setSetting
+import org.twonote.components.ButtonType
+import org.twonote.components.TwoNoteButton
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import kotlin.time.Clock
@@ -180,13 +182,11 @@ private fun CalendarControlsRow(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
-        OutlinedButton(
+        TwoNoteButton(
             onClick = onToday,
-            shape = RoundedCornerShape(percent = 20),
-            border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.primary),
-        ) {
-            Text(text = "Today", color = MaterialTheme.colorScheme.onSurface)
-        }
+            type = ButtonType.SECONDARY,
+            text = "Today"
+        )
     }
 }
 
@@ -240,13 +240,11 @@ private fun UrlSetupContent(onSave: (String) -> Unit) {
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Button(
+        TwoNoteButton(
             onClick = { onSave(urlInput.trim()) },
             enabled = urlInput.isNotBlank(),
-            shape = RoundedCornerShape(percent = 20)
-        ) {
-            Text("Save & Load Calendar")
-        }
+            text = "Save & Load Calendar"
+        )
     }
 }
 
