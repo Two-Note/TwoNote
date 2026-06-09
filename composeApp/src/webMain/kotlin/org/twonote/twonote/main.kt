@@ -12,6 +12,7 @@ fun main() {
         val hash = window.location.hash.removePrefix("#")
         val search = window.location.search.removePrefix("?")
 
+        // Hash-based intent (used by some OIDC providers that use #fragment)
         if (hash.isNotBlank()) {
             return when {
                 search.isNotBlank() -> "$hash$search"
@@ -19,15 +20,10 @@ fun main() {
             }
         }
 
-        // Query-based intent (used by OIDC callback — no hash, avoids fragment in redirect_uri)
-        if (search.isNotBlank()) {
-            val params = search.split('&')
-            val intentParam = params.firstOrNull { it.startsWith("intent=") }
-            if (intentParam != null) {
-                val path = intentParam.removePrefix("intent=")
-                val rest = params.filterNot { it.startsWith("intent=") || it.isBlank() }
-                return if (rest.isNotEmpty()) "$path?${rest.joinToString("&")}" else path
-            }
+        // Path-based intent (e.g., /org.twonote.sync/callback?code=...&state=...)
+        val pathname = window.location.pathname
+        if (pathname != "/" && pathname.isNotBlank()) {
+            return if (search.isNotBlank()) "${window.location.origin}$pathname?$search" else "${window.location.origin}$pathname"
         }
 
         return null

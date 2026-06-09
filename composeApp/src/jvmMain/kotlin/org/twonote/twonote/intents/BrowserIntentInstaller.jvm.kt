@@ -23,8 +23,8 @@ actual suspend fun installBrowserIntentHandling(kernel: CoreTwoNoteKernel) {
             ?: error("Invalid payload for ${BrowserIntentCapability.OPEN_WITH_REDIRECT}")
 
         val expectedNamespace = callerNamespace.lowercase()
-        val redirectUri = "${JvmLoopbackIntentServer.baseUrl}/${expectedNamespace}/callback"
-        val openUrl = appendQueryParam(request.openUrl, "redirect_uri", redirectUri)
+        val redirectUri = "${JvmLoopbackIntentServer.baseUrl}/${expectedNamespace}/${request.intentPath}"
+        val openUrl = appendQueryParam(request.openUrl, request.redirectParamName, redirectUri)
 
         JvmLoopbackIntentServer.retain()
         try {

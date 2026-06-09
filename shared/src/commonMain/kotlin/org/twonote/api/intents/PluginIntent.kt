@@ -94,7 +94,7 @@ private fun parseQueryParameters(rawQuery: String): Map<String, String> {
         }
 }
 
-private fun percentDecode(value: String): String {
+fun percentDecode(value: String): String {
     if (value.isEmpty()) return value
 
     val out = StringBuilder(value.length)

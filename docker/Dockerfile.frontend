@@ -1,0 +1,40 @@
+# ── Stage 1: Build wasmJs distribution ─────────────────────────────────────
+FROM gradle:8.14.3-jdk21 AS builder
+RUN apt-get update && apt-get install -y git libatomic1 && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+ENV GRADLE_OPTS="-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradle.internal.http.socketTimeout=120000"
+
+# Copy Gradle wrapper and config first for better layer caching
+COPY gradle/ gradle/
+COPY gradle.properties settings.gradle.kts build.gradle.kts ./
+COPY .git ./.git
+
+# Copy all sub-project build files and source (excluding composeApp/src)
+COPY composeApp/build.gradle.kts composeApp/
+COPY shared/build.gradle.kts shared/
+COPY shared/src shared/src
+COPY plugins/ plugins/
+COPY plugins-processor/build.gradle.kts plugins-processor/
+COPY plugins-processor/src plugins-processor/src
+COPY icons/build.gradle.kts icons/
+COPY icons/src icons/src
+COPY components/build.gradle.kts components/
+COPY components/src components/src
+
+# Build all dependency modules (caches compiled outputs including KSP metadata)
+RUN gradle :composeApp:wasmJsBrowserDistribution --no-daemon -x test
+
+# Copy composeApp source, then rebuild (fast, incremental)
+COPY composeApp/src composeApp/src
+
+RUN gradle :composeApp:wasmJsBrowserDistribution --no-daemon -x test
+
+# ── Stage 2: Serve with nginx ─────────────────────────────────────────────
+FROM nginx:alpine
+
+COPY docker/nginx/nginx_prod.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/composeApp/build/distributions/wasm/ /usr/share/nginx/html/
+
+EXPOSE 80

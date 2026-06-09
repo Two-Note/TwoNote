@@ -47,8 +47,8 @@ actual suspend fun installBrowserIntentHandling(kernel: CoreTwoNoteKernel) {
             ?: error("Invalid payload for ${BrowserIntentCapability.OPEN_WITH_REDIRECT}")
 
         val expectedNamespace = callerNamespace.lowercase()
-        val redirectUri = "twonote://${expectedNamespace}/callback"
-        val openUrl = appendQueryParam(request.openUrl, "redirect_uri", redirectUri)
+        val redirectUri = "twonote://${expectedNamespace}/${request.intentPath}"
+        val openUrl = appendQueryParam(request.openUrl, request.redirectParamName, redirectUri)
 
         val ctx = _androidContextRef?.get()
             ?: error("Android browser context not installed – call installAndroidBrowserIntentLauncher() from MainActivity.onCreate()")

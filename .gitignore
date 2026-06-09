@@ -18,6 +18,7 @@ captures
 .externalNativeBuild
 .cxx
 .env
+.env.production
 hs_err_pid*
 replay_pid*
 *.hprof
