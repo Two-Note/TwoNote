@@ -34,80 +34,90 @@ import org.twonote.plugins.ui.UIManager
 fun CompactLayout(uiManager: UIManager) {
     val activeTab = uiManager.getActiveCenterTab()
 
-    if (activeTab != null) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed)
-                                uiManager.activeFileName ?: "Untitled"
-                            else
-                                "Workspace",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed)
+                            uiManager.activeFileName ?: "Untitled"
+                        else
+                            "Workspace",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        )
+                },
+                navigationIcon = {
+                    if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed) {
+                        IconButton(onClick = { uiManager.leftSidebarCollapsed = false }) {
+                            AppSvgIcon(
+                                name = "panelLeftOpen",
+                                size = IconSize.LARGE_MOBILE,
+                                tint = MaterialTheme.colorScheme.primary,
                             )
-                    },
-                    navigationIcon = {
-                        if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed) {
-                            IconButton(onClick = { uiManager.leftSidebarCollapsed = false }) {
-                                AppSvgIcon(
-                                    name = "panelLeftOpen",
-                                    size = IconSize.LARGE_MOBILE,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else if (!uiManager.leftSidebarCollapsed) {
-                            IconButton(onClick = { uiManager.leftSidebarCollapsed = true }) {
-                                AppSvgIcon(
-                                    name = "panelLeftClose",
-                                    size = IconSize.LARGE_MOBILE,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
                         }
-                    },
-                    actions = {
-                        if (!uiManager.rightSidebarCollapsed) {
-                            IconButton(onClick = { uiManager.rightSidebarCollapsed = true }) {
-                                AppSvgIcon(
-                                    name = "panelRightClose",
-                                    size = IconSize.LARGE_MOBILE,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        } else if (uiManager.leftSidebarCollapsed) {
-                            IconButton(onClick = { uiManager.rightSidebarCollapsed = false }) {
-                                AppSvgIcon(
-                                    name = "panelRightOpen",
-                                    size = IconSize.LARGE_MOBILE,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                    } else if (!uiManager.leftSidebarCollapsed) {
+                        IconButton(onClick = { uiManager.leftSidebarCollapsed = true }) {
+                            AppSvgIcon(
+                                name = "panelLeftClose",
+                                size = IconSize.LARGE_MOBILE,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
                         }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        titleContentColor = MaterialTheme.colorScheme.onSurface,
-                        navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    }
+                },
+                actions = {
+                    if (!uiManager.rightSidebarCollapsed) {
+                        IconButton(onClick = { uiManager.rightSidebarCollapsed = true }) {
+                            AppSvgIcon(
+                                name = "panelRightClose",
+                                size = IconSize.LARGE_MOBILE,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else if (uiManager.leftSidebarCollapsed) {
+                        IconButton(onClick = { uiManager.rightSidebarCollapsed = false }) {
+                            AppSvgIcon(
+                                name = "panelRightOpen",
+                                size = IconSize.LARGE_MOBILE,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            },
-            content = { paddingValues ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(paddingValues)
-                        .imePadding()
-                ) {
+            )
+        },
+        content = { paddingValues ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .imePadding()
+            ) {
+                if (activeTab != null) {
                     SelectionContainer {
                         activeTab.factory.Render(activeTab.context)
                     }
+                } else {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = "No open files",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
+                }
 
-                    AnimatedVisibility(
+                AnimatedVisibility(
                         visible = !uiManager.leftSidebarCollapsed,
                         enter = slideInHorizontally { -it },
                         exit = slideOutHorizontally { -it },
@@ -161,19 +171,4 @@ fun CompactLayout(uiManager: UIManager) {
                 }
             }
         )
-    } else {
-        Box(modifier = Modifier.fillMaxSize().imePadding()) {
-            val sidebar = uiManager.leftSidebar
-            if (sidebar != null) {
-                sidebar.factory.Render(sidebar.context)
-            } else {
-                Text(
-                    text = "No content",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
-        }
-    }
 }
