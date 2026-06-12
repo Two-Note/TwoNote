@@ -6,9 +6,11 @@ package org.twonote.api.models
  * Sent to the `org.twonote.editor.open` PROTECTED capability.
  *
  * @property filePath Relative path to the file within the workspace.
+ * @property displayName Optional display name for the tab (defaults to the file name).
  */
 data class EditorOpenRequest(
     val filePath: String,
+    val displayName: String? = null,
 )
 
 /**

@@ -149,13 +149,16 @@ class EditorPlugin : Plugin {
             kernel: TwoNoteKernel,
             layerRegistry: LayerRegistry,
             filePath: String,
+            tabFileName: String = filePath.substringAfterLast("/"),
         ): Boolean {
+            val tabId = "editor:${filePath}"
+
             val toolbarOk = kernel.sendRequest<Boolean>(
                 targetNamespace = "org.twonote.ui",
                 action = "open",
                 payload = mapOf(
                     "slot" to CoreUISlots.TOOLBAR_TOP,
-                    "id" to "editor-toolbar-${session.sessionId}",
+                    "id" to "editor-toolbar:${filePath}",
                     "factory" to PluginUIFactory { _ ->
                         CompositionLocalProvider(LocalAppKernel provides kernel) {
                             EditorToolbarComposable(
@@ -164,7 +167,7 @@ class EditorPlugin : Plugin {
                             )
                         }
                     },
-                    "payload" to mapOf("tabId" to session.sessionId)
+                    "payload" to mapOf("tabId" to tabId)
                 )
             ).getOrNull() ?: return false
 
@@ -173,7 +176,7 @@ class EditorPlugin : Plugin {
                 action = "open",
                 payload = mapOf(
                     "slot" to CoreUISlots.CENTER,
-                    "id" to session.sessionId,
+                    "id" to tabId,
                     "factory" to PluginUIFactory { ctx ->
                         CompositionLocalProvider(LocalAppKernel provides kernel) {
                             EditorComposable(
@@ -181,7 +184,7 @@ class EditorPlugin : Plugin {
                             )
                         }
                     },
-                    "payload" to mapOf("fileName" to filePath)
+                    "payload" to mapOf("fileName" to tabFileName)
                 )
             ).getOrNull() ?: return false
 
@@ -192,6 +195,14 @@ class EditorPlugin : Plugin {
             name = "open",
             visibility = CapabilityVisibility.PROTECTED
         ) { request ->
+            val tabFileName = request.displayName ?: request.filePath.substringAfterLast("/")
+            // If file is already open, just focus the existing tab
+            val existingSession = editorManager.getSessionByFilePath(request.filePath)
+            if (existingSession != null) {
+                registerEditorSessionUI(existingSession, kernel, layerRegistry, request.filePath, tabFileName)
+                return@registerCapability true
+            }
+
             val document = try {
                 editorManager.loadDocument(request.filePath)
             } catch (e: IllegalArgumentException) {
@@ -296,7 +307,7 @@ class EditorPlugin : Plugin {
             session.zombieLayerData.putAll(zombieData)
 
             // 6. Register TOOLBAR_TOP and CENTER slots
-            if (!registerEditorSessionUI(session, kernel, layerRegistry, request.filePath)) {
+            if (!registerEditorSessionUI(session, kernel, layerRegistry, request.filePath, tabFileName)) {
                 editorManager.closeSession(session.sessionId)
                 return@registerCapability false
             }
@@ -401,7 +412,10 @@ class EditorPlugin : Plugin {
 
         // Tab closed → close the matching editor session
         kernel.subscribe<String>("org.twonote.ui.tab.closed") { tabId ->
-            editorManager.closeSession(tabId)
+            if (tabId.startsWith("editor:")) {
+                val filePath = tabId.removePrefix("editor:")
+                editorManager.closeSessionByFilePath(filePath)
+            }
         }
 
         // File changed → handle renames (delegated; precise rename handling

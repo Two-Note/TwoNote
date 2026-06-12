@@ -54,3 +54,4 @@ include(":plugins:pen")
 
 include(":icons")
 include("components")
+include("plugins:filetree")

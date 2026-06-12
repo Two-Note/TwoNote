@@ -136,6 +136,10 @@ class IOPlugin: Plugin {
             fs.deleteAsync(resolveGlobalPath(req.path))
         }
 
+        kernel.registerCapability<FileOperation, Unit>("global.mkdir", CapabilityVisibility.PROTECTED) { req ->
+            fs.createDirectory(resolveGlobalPath(req.path))
+        }
+
         // ==========================================
         // 2. WORKSPACE CAPABILITIES
         // ==========================================
@@ -174,6 +178,12 @@ class IOPlugin: Plugin {
         kernel.registerCapability<FileOperation, Unit>("workspace.delete", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "delete") { target ->
                 fs.deleteAsync(target)
+            }
+        }
+
+        kernel.registerCapability<FileOperation, Unit>("workspace.mkdir", CapabilityVisibility.PROTECTED) { req ->
+            executeInWorkspace(req.path, "mkdir") { target ->
+                fs.createDirectory(target)
             }
         }
 

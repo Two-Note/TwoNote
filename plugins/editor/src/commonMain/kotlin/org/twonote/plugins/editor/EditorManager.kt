@@ -79,6 +79,12 @@ class EditorManager(
         openSessions.remove(sessionId)?.close()
     }
 
+    /** Closes the session editing [filePath], if any. */
+    fun closeSessionByFilePath(filePath: String) {
+        val session = getSessionByFilePath(filePath) ?: return
+        closeSession(session.sessionId)
+    }
+
     /** Returns the session with the given [sessionId], or `null` if not found. */
     fun getSessionById(sessionId: String): EditorSession? = openSessions[sessionId]
 
@@ -128,8 +134,8 @@ class EditorManager(
                 targetNamespace = "org.twonote.ui",
                 action = "updateTab",
                 payload = mapOf(
-                    "oldTabId" to oldSessionPath,
-                    "newTabId" to newPath,
+                    "oldTabId" to "editor:${oldSessionPath}",
+                    "newTabId" to "editor:${newPath}",
                     "newTitle" to newPath.substringAfterLast('/'),
                 )
             )

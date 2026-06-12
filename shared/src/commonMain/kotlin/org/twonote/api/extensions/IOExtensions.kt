@@ -38,7 +38,7 @@ suspend inline fun TwoNoteKernel.writeFile(path: String, content: String, global
  * @param global If true, lists [org.twonote.api.HostEnvironment.globalDir]; otherwise, lists the current workspace.
  * @return [Result] containing a [List] of file names.
  */
-suspend inline fun TwoNoteKernel.listFiles(path: String, global: Boolean = false): Result<List<String>> {
+suspend fun TwoNoteKernel.listFiles(path: String, global: Boolean = false): Result<List<String>> {
     val scope = if (global) "global" else "workspace"
     return sendRequest<List<String>>("org.twonote.io", "$scope.list", FileOperation(path))
 }
@@ -55,6 +55,10 @@ suspend inline fun TwoNoteKernel.deleteFile(path: String, global: Boolean = fals
     return sendRequest<Unit>("org.twonote.io", "$scope.delete", FileOperation(path))
 }
 
+suspend inline fun TwoNoteKernel.createDirectory(directory:String, global: Boolean = false): Result<Unit> {
+    val scope = if (global) "global" else "workspace"
+    return sendRequest<Unit>("org.twonote.io", "$scope.mkdir", FileOperation(directory))
+}
 /**
  * Move or rename a file within the same storage scope.
  *

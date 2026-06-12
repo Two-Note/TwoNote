@@ -66,9 +66,7 @@ private fun ResizableSidebar(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-            SelectionContainer {
-                component.factory.Render(component.context)
-            }
+            component.factory.Render(component.context)
         }
 
         if (side == SidebarSide.LEFT) {
