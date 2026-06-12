@@ -44,11 +44,11 @@ fun CompactLayout(uiManager: UIManager) {
                             text = if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed)
                                 uiManager.activeFileName ?: "Untitled"
                             else
-                                "Sidebar",
+                                "Workspace",
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                        )
+                            )
                     },
                     navigationIcon = {
                         if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed) {
@@ -118,9 +118,7 @@ fun CompactLayout(uiManager: UIManager) {
                                 .background(MaterialTheme.colorScheme.surface)
                         ) {
                             uiManager.leftSidebar?.let { component ->
-                                SelectionContainer {
-                                    component.factory.Render(component.context)
-                                }
+                                component.factory.Render(component.context)
                             }
                         }
                     }
@@ -136,9 +134,7 @@ fun CompactLayout(uiManager: UIManager) {
                                 .background(MaterialTheme.colorScheme.surface)
                         ) {
                             uiManager.rightSidebar?.let { component ->
-                                SelectionContainer {
                                     component.factory.Render(component.context)
-                                }
                             }
                         }
                     }
@@ -169,9 +165,7 @@ fun CompactLayout(uiManager: UIManager) {
         Box(modifier = Modifier.fillMaxSize().imePadding()) {
             val sidebar = uiManager.leftSidebar
             if (sidebar != null) {
-                SelectionContainer {
-                    sidebar.factory.Render(sidebar.context)
-                }
+                sidebar.factory.Render(sidebar.context)
             } else {
                 Text(
                     text = "No content",

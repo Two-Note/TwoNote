@@ -55,59 +55,6 @@ class InfoPlugin : Plugin {
             targetNamespace = "org.twonote.ui",
             action = "open",
             payload = mapOf(
-                "slot" to CoreUISlots.CENTER,
-                "id" to "twonote-info-tab",
-                "factory" to PluginUIFactory { ctx ->
-                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
-                        InfoScreen(context = ctx)
-                    }
-                }
-            )
-        )
-        kernel.sendRequest<Boolean>(
-            targetNamespace = "org.twonote.ui",
-            action = "open",
-            payload = mapOf(
-                "slot" to CoreUISlots.CENTER,
-                "id" to "twonote-info-tab-2",
-                "factory" to PluginUIFactory { ctx ->
-                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
-                        InfoScreen(context = ctx)
-                    }
-                }
-            )
-        )
-        /*kernel.sendRequest<Boolean>(
-            targetNamespace = "org.twonote.ui",
-            action = "open",
-            payload = mapOf(
-                "slot" to CoreUISlots.POPUP,
-                "id" to "twonote-info-popup",
-                "factory" to PluginUIFactory { ctx ->
-                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
-                        InfoScreen(context = ctx)
-                    }
-                },
-                "payload" to mapOf("title" to "TwoNote System Status")
-            )
-        )*/
-        kernel.sendRequest<Boolean>(
-            targetNamespace = "org.twonote.ui",
-            action = "open",
-            payload = mapOf(
-                "slot" to CoreUISlots.LEFT_SIDEBAR,
-                "id" to "twonote-info-tab",
-                "factory" to PluginUIFactory { ctx ->
-                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
-                        InfoScreen(context = ctx)
-                    }
-                }
-            )
-        )
-        kernel.sendRequest<Boolean>(
-            targetNamespace = "org.twonote.ui",
-            action = "open",
-            payload = mapOf(
                 "slot" to CoreUISlots.RIGHT_SIDEBAR,
                 "id" to "twonote-info-tab",
                 "factory" to PluginUIFactory { ctx ->

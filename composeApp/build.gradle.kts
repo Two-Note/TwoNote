@@ -113,6 +113,7 @@ kotlin {
             implementation(project(":plugins:settings_ui"))
             implementation(project(":plugins:info"))
             implementation(project(":plugins:io"))
+            implementation(project(":plugins:filetree"))
             implementation(project(":plugins:sync"))
             implementation(project(":plugins:calendar"))
             implementation(project(":plugins:editor"))

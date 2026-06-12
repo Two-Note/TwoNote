@@ -202,9 +202,7 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
         Box(modifier = Modifier.fillMaxSize().imePadding()) {
             val sidebar = uiManager.leftSidebar
             if (sidebar != null) {
-                SelectionContainer {
-                    sidebar.factory.Render(sidebar.context)
-                }
+                sidebar.factory.Render(sidebar.context)
             } else {
                 Text(
                     text = "No content",
