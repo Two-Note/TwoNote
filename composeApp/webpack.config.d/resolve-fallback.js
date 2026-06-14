@@ -10,6 +10,8 @@ config.resolve.fallback["crypto"] = false;
 config.resolve.fallback["stream"] = false;
 config.resolve.fallback["util"] = false;
 config.resolve.fallback["buffer"] = false;
+config.resolve.fallback["os"] = false;
+config.resolve.fallback["path"] = false;
 
 console.log("[TwoNote] Webpack fallbacks configured to disable Node.js modules");
 

@@ -1,10 +1,14 @@
 name: twonote
 
+include:
+  - compose.yml   # pulls in postgres, garage
+
 services:
   oidc-mock:
     image: ghcr.io/navikt/mock-oauth2-server:latest
-    ports:
-      - "${OIDC_PORT:-8080}:8080"
+    # We no longer expose 9400 directly here. Nginx handles it.
+    expose:
+      - "8080"
     environment:
       SERVER_PORT: 8080
       JSON_CONFIG: |
@@ -31,10 +35,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 3
+
   nginx:
     image: nginx:alpine
     ports:
       - "0.0.0.0:${NGINX_PORT:-8090}:80"
+      - "0.0.0.0:${OIDC_PORT:-9400}:9400"
     volumes:
       - ./nginx/nginx_backend_dev.conf:/etc/nginx/templates/default.conf.template:ro
     environment:
@@ -47,3 +53,25 @@ services:
       - "host.docker.internal:${HOST_IP:-host-gateway}"
     depends_on:
       - oidc-mock
+
+  
+  # ── Local Garage Overrides & Web UI ──────────────────────────────────────────
+  garage:
+    ports:
+      - "3900:3900"
+      - "3901:3901"
+      - "3902:3902"
+      - "3903:3903"
+
+  garage-ui:
+    image: noooste/garage-ui:latest
+    restart: unless-stopped
+    ports:
+      - "3000:8080"
+    environment:
+      GARAGE_UI_GARAGE_ENDPOINT:       http://garage:3900
+      GARAGE_UI_GARAGE_ADMIN_ENDPOINT: http://garage:3903
+      GARAGE_UI_GARAGE_ADMIN_TOKEN:    ${GARAGE_ADMIN_TOKEN:-super-secret-admin-token-123}
+    depends_on:
+      garage:
+        condition: service_healthy

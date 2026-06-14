@@ -29,6 +29,14 @@ material3 = "1.10.0-alpha05"
 dokka = "2.2.0"
 ksp = "2.3.9"
 okio = "3.16.2"
+exposed          = "0.61.0"
+postgresql-jdbc  = "42.7.4"
+hikari           = "6.2.1"
+flyway           = "11.8.2"
+aws-sdk-kotlin   = "1.4.27"
+uuid             = "0.8.4"
+gobley-cargo     = "0.3.7"
+gobley-uniffi    = "0.3.7"
 
 [libraries]
 kizitonwose-calendar = { module = "com.kizitonwose.calendar:compose-multiplatform", version.ref = "kizitonwoseCalendar" }
@@ -72,6 +80,16 @@ okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 okioFakeFilesystem = { module = "com.squareup.okio:okio-fakefilesystem", version.ref = "okio" }
 cryptography-core = { module = "dev.whyoleg.cryptography:cryptography-core", version.ref = "cryptography" }
 cryptography-providerOptimal = { module = "dev.whyoleg.cryptography:cryptography-provider-optimal", version.ref = "cryptography" }
+exposed-core            = { module = "org.jetbrains.exposed:exposed-core",            version.ref = "exposed" }
+exposed-dao             = { module = "org.jetbrains.exposed:exposed-dao",             version.ref = "exposed" }
+exposed-jdbc            = { module = "org.jetbrains.exposed:exposed-jdbc",            version.ref = "exposed" }
+exposed-kotlin-datetime = { module = "org.jetbrains.exposed:exposed-kotlin-datetime", version.ref = "exposed" }
+postgresql              = { module = "org.postgresql:postgresql",                     version.ref = "postgresql-jdbc" }
+hikari                  = { module = "com.zaxxer:HikariCP",                           version.ref = "hikari" }
+flyway-core             = { module = "org.flywaydb:flyway-core",                      version.ref = "flyway" }
+flyway-postgresql       = { module = "org.flywaydb:flyway-database-postgresql",       version.ref = "flyway" }
+aws-s3                  = { module = "aws.sdk.kotlin:s3",                             version.ref = "aws-sdk-kotlin" }
+uuid                    = { module = "com.benasher44:uuid",                           version.ref = "uuid" }
 
 
 ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
@@ -92,3 +110,5 @@ kotlinSerialization = { id = "org.jetbrains.kotlin.plugin.serialization", versio
 dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlinx-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+gobley-cargo = { id = "dev.gobley.cargo", version.ref = "gobley-cargo" }
+gobley-uniffi = { id = "dev.gobley.uniffi", version.ref = "gobley-uniffi" }

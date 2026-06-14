@@ -44,7 +44,7 @@ enum class UIHint {
  * @property description Human-readable description shown in the UI.
  * @property uiHint The preferred UI control type.
  * @property defaultValue Optional default value matching [type].
- * @property options Allowed values for [ENUM] settings.
+ * @property options Allowed values for `ENUM` settings.
  * @property minimum Minimum value for numeric settings.
  * @property maximum Maximum value for numeric settings.
  */

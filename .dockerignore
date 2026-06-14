@@ -1,0 +1,23 @@
+# Build directories
+build/
+.gradle/
+.gradle-build-cache/
+*/build/
+*/*/build/
+
+# Rust target directories
+rust/target/
+rust/**/target/
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Node
+node_modules/
+composeApp/kotlin-js-store/
+
+# OS generated files
+.DS_Store
+Thumbs.db

@@ -2,7 +2,7 @@ package org.twonote.plugins.sync
 
 import okio.ByteString.Companion.encodeUtf8
 import okio.ByteString.Companion.toByteString
-import kotlin.random.Random
+import dev.whyoleg.cryptography.random.CryptographyRandom
 import io.ktor.http.Url
 
 internal sealed class AuthorizationResult {
@@ -43,7 +43,7 @@ internal fun parseAuthorizationCallback(urlStr: String): AuthorizationResult {
  * The verifier **must** be kept on the client and sent during the token exchange.
  */
 internal fun generateCodeVerifier(): String =
-    Random.nextBytes(32).toByteString().base64Url().trimEnd('=')
+    CryptographyRandom.nextBytes(32).toByteString().base64Url().trimEnd('=')
 
 /**
  * Derives the PKCE `code_challenge` from a [verifier] using S256 (RFC 7636 §4.2):
@@ -56,5 +56,5 @@ internal fun generateCodeChallenge(verifier: String): String =
 
 /** Generates a random opaque `state` value for CSRF protection. */
 internal fun generateState(): String =
-    Random.nextBytes(16).toByteString().base64Url().trimEnd('=')
+    CryptographyRandom.nextBytes(16).toByteString().base64Url().trimEnd('=')
 

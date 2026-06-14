@@ -3,7 +3,7 @@ package org.twonote.api
 /**
  * Core UI slot identifiers for plugin content registration.
  *
- * Use these constants when registering UI components via [UIPlugin] to ensure consistency
+ * Use these constants when registering UI components via `UIPlugin` to ensure consistency
  * and avoid hardcoded strings. Each constant maps to a specific region in the application layout.
  */
 object CoreUISlots {
@@ -19,7 +19,7 @@ object CoreUISlots {
     /** Main content area; supports multiple tabs in expanded layouts. */
     const val CENTER = "center"
 
-    /** Popup/dialog overlay; rendered as [ModalBottomSheet] on compact or [BasicAlertDialog] on expanded. */
+    /** Popup/dialog overlay; rendered as `ModalBottomSheet` on compact or `BasicAlertDialog` on expanded. */
     const val POPUP = "core:popup"
 
     /** Top section of the vertical toolbar in expanded layouts. */

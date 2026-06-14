@@ -37,6 +37,6 @@ actual suspend fun FileSystem.createDirectoryAsync(path: Path): Unit {
 }
 actual suspend fun FileSystem.listRecursiveAsync(path: Path): List<Path> {
     return withContext(Dispatchers.IO) {
-        listRecursively(path).toList()
+        listRecursively(path).filter { !metadata(it).isDirectory }.toList()
     }
 }

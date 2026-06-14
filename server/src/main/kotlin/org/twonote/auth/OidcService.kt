@@ -19,7 +19,7 @@ import org.twonote.models.OidcDiscovery
  * the service is created.  If the provider is unreachable the constructor will throw.
  *
  * The [httpClient] instance is intentionally kept open so it can be reused for subsequent
- * requests (e.g. token-endpoint calls in [org.twonote.routes.AuthRoutes]).
+ * requests (e.g. token-endpoint calls in [org.twonote.routes.authRoutes]).
  *
  * @param issuerUrl The base URL of the OIDC provider, e.g. `https://accounts.example.com`.
  *   The discovery document is fetched from `{issuerUrl}/.well-known/openid-configuration`.

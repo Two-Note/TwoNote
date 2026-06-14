@@ -13,6 +13,8 @@ plugins {
     alias(libs.plugins.kotlinMultiplatform) apply false
     alias(libs.plugins.ktor) apply false
     alias(libs.plugins.dokka)
+    alias(libs.plugins.gobley.cargo) apply false
+    alias(libs.plugins.gobley.uniffi) apply false
 }
 
 // Centrally configure Java version for the entire repository via plugin IDs

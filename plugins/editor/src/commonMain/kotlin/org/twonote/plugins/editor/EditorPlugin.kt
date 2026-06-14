@@ -132,6 +132,20 @@ class EditorPlugin : Plugin {
         }
 
         // -------------------------------------------------------------------
+        // editor.getContent — PUBLIC
+        // Returns the current in-memory serialized content for the given file
+        // path, or null if no session is open for that path.
+        // Used by the sync engine to include unsaved edits in CRDT diffs and
+        // server pushes without waiting for the 2-second auto-save debounce.
+        // -------------------------------------------------------------------
+        kernel.registerCapability<String, String?>(
+            name = "editor.getContent",
+            visibility = CapabilityVisibility.PUBLIC
+        ) { filePath ->
+            editorManager.getContentIfOpen(filePath)
+        }
+
+        // -------------------------------------------------------------------
         // open — PROTECTED
         // Opens an editor session for the given file path, creating layer
         // instances from frontmatter data and registering UI slots.
@@ -418,14 +432,22 @@ class EditorPlugin : Plugin {
             }
         }
 
-        // File changed → handle renames (delegated; precise rename handling
-        // in Task 18 will resolve the two-path issue)
+        // File changed → handle renames and sync-driven updates.
+        // "write" events with source != kernel.namespace mean another actor wrote a newer
+        // version of the file; reload the open session so the editor reflects the merged content.
+        // Events whose source == kernel.namespace come from the editor's own saves — those are ignored here to
+        // avoid a reload loop (save → file_changed → reload → save → …).
         kernel.subscribe<FileEvent>("file_changed") { event ->
-            if (event.action == "rename") {
-                // FileEvent only carries a single path; for renames the old path
-                // is the event path. A proper two-path solution is tracked in
-                // Task 18 (rename handling).
-                editorManager.handleRename(event.path, event.path)
+            when (event.action) {
+                "rename" -> {
+                    // FileEvent only carries a single path; for renames the old path
+                    // is the event path. A proper two-path solution is tracked in
+                    // Task 18 (rename handling).
+                    editorManager.handleRename(event.path, event.path)
+                }
+                "write" -> if (event.source != null && event.source != metadata.namespace) {
+                    editorManager.reloadIfOpen(event.path)
+                }
             }
         }
 

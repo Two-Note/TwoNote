@@ -87,7 +87,7 @@ suspend inline fun <reified R : Any> TwoNoteKernel.sendRequest(
 /**
  * Registers this plugin as a handler for incoming platform intents.
  *
- * Must be called during [Plugin.load] if the plugin wants to receive deep links
+ * Must be called during `Plugin.load` if the plugin wants to receive deep links
  * or OAuth redirects. Intents are delivered by [org.twonote.kernel.PluginManager.dispatchIntent].
  *
  * Can only be registered once per plugin. Registering twice will overwrite the first one

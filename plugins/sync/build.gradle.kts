@@ -36,11 +36,20 @@ kotlin {
             implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.kotlinx.datetime)
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
             implementation(libs.okio)
             implementation(libs.ktor.http)
+            implementation(libs.uuid)
+            implementation(libs.cryptography.core)
+            implementation(libs.cryptography.providerOptimal)
+        }
+
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutinesTest)
         }
 
         jvmMain.dependencies {
@@ -49,6 +58,7 @@ kotlin {
 
         androidMain.dependencies {
             implementation(libs.ktor.client.cio)
+            implementation(libs.androidx.activity.compose)
         }
 
         val webMain by creating {

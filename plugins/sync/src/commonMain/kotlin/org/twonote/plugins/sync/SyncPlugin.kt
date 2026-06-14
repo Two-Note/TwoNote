@@ -4,9 +4,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
+import org.twonote.api.extensions.logI
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -29,25 +34,6 @@ import org.twonote.api.intents.PluginIntent
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 
-/**
- * Plugin responsible for cross-device sync and authentication.
- *
- * On boot ([load]) it wires up three things:
- *
- * 1. **Intent handler** — intercepts deep-links whose path starts with `/callback`
- *    (OAuth redirect-URIs routed by the kernel) and both emits them onto [authCallbacks]
- *    and re-broadcasts them as the `org.twonote.sync.auth.redirect` kernel event so
- *    other plugins may also react.
- *
- * 2. **`version` capability** — exposes build metadata to other plugins via
- *    `org.twonote.sync.version`.
- *
-     * 3. **Settings schema** — exposes the `server_url` setting so users can configure
-     *    the sync server base URL from the settings UI.
-     * 4. **UI slot** — registers [LoginScreen] in the `center` slot of the UI plugin,
- *    injecting this plugin's [TwoNoteKernel] (via [LocalAppKernel]) and the
- *    [authCallbacks] flow so the screen can observe incoming OAuth callbacks directly.
- */
 @AutoPlugin
 class SyncPlugin : Plugin {
     override val metadata = PluginMeta(
@@ -55,42 +41,78 @@ class SyncPlugin : Plugin {
         description = "Syncs files across all devices",
         namespace = "org.twonote.sync",
         version = "1.0.0",
-        capabilities = listOf("org.twonote.ui.open"),
+        capabilities = listOf(
+            "org.twonote.ui.open",
+            "org.twonote.io.workspace.*",
+        ),
         dependencies = listOf("org.twonote.ui@^1.0.0"),
+        publishedEvents = listOf("file_changed"),
+        subscribedEvents = listOf("file_changed"),
     )
 
-    /**
-     * Hot flow of incoming OAuth callback intents.
-     *
-     * `replay = 1` ensures a subscriber that joins *after* the callback was dispatched
-     * (e.g. [LoginScreen] on a fresh page-reload) still receives it immediately.
-     *
-     * Fed by the [load] intent handler; consumed by [LoginScreen].
-     */
     private val _authCallbacks = MutableSharedFlow<PluginIntent>(replay = 1)
     val authCallbacks: SharedFlow<PluginIntent> = _authCallbacks.asSharedFlow()
 
-    /**
-     * Bootstraps the plugin after all declared dependencies are active.
-     *
-     * @param kernel A namespaced kernel proxy scoped to `org.twonote.sync`.
-     */
+    // Plugin-level scope — lives for the entire app session.
+    private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    // Long-lived objects created once in load() and shared across every popup open.
+    // Using lateinit avoids null-checks everywhere; they are always initialised before
+    // any UI is shown because load() completes before UI slots are registered.
+    private lateinit var stateStore: StateStore
+    private lateinit var noteIndex: NoteIndex
+    private lateinit var authManager: AuthManager
+    private lateinit var loginVm: LoginViewModel
+
+    private var syncEngine: SyncEngine? = null
+
     override suspend fun load(kernel: TwoNoteKernel) {
+        kernel.logI("SyncPlugin loading")
+
         // ── 1. OAuth callback intent handler ──────────────────────────────────
-        // On web, the page reloads after the OAuth redirect, so the callback
-        // arrives via PluginManager → handle_intent. We store it with replay=1
-        // so LoginScreen receives it even if it mounts after the intent was
-        // dispatched (page-reload case).
         kernel.registerIntentHandler { intent ->
             _authCallbacks.tryEmit(intent)
             kernel.publishEvent("org.twonote.sync.auth.redirect", intent)
             true
         }
 
+        // ── 2. Initialise long-lived objects ──────────────────────────────────
+        stateStore  = StateStore(kernel)
+        noteIndex   = NoteIndex(kernel)
+        authManager = AuthManager(kernel)
+        loginVm     = LoginViewModel(kernel, authManager, stateStore)
 
+        // initialize() suspends indefinitely listening to the authCallbacks flow;
+        // run it in the plugin scope so it outlives any individual popup session.
+        pluginScope.launch { loginVm.initialize(authCallbacks) }
+
+        // Start SyncEngine automatically when logged in
+        pluginScope.launch {
+            snapshotFlow { loginVm.state }.collect { state ->
+                if (state is LoginState.Received) {
+                    if (syncEngine == null) {
+                        kernel.logI("SyncPlugin: user is logged in, starting SyncEngine")
+                        syncEngine = SyncEngine(
+                            kernel      = kernel,
+                            stateStore  = stateStore,
+                            noteIndex   = noteIndex,
+                            deviceId    = "device-web-${kernel.hashCode()}",
+                            authManager = authManager,
+                        ).also { it.start() }
+                    }
+                } else if (state is LoginState.Idle || state is LoginState.Failed) {
+                    if (syncEngine != null) {
+                        kernel.logI("SyncPlugin: user logged out or session invalid, stopping SyncEngine")
+                        syncEngine?.stop()
+                        syncEngine = null
+                    }
+                }
+            }
+        }
+
+        kernel.logI("SyncPlugin loaded")
 
         // ── 3. Register settings schema ───────────────────────────────────────
-        // Exposes the sync and OIDC server settings so they appear in the settings UI.
         kernel.registerSettingSchema(
             SettingsSchema(
                 pluginNamespace = "org.twonote.sync",
@@ -101,34 +123,12 @@ class SyncPlugin : Plugin {
                         description = "Base URL of the TwoNote sync server",
                         uiHint = UIHint.TEXT_FIELD,
                         defaultValue = DEFAULT_SYNC_SERVER_URL,
-                    ),
-                    SchemaEntry(
-                        key = OIDC_ISSUER_URL_KEY,
-                        type = SettingType.STRING,
-                        description = "OIDC issuer for direct discovery (leave empty to use sync server's config)",
-                        uiHint = UIHint.TEXT_FIELD,
-                        defaultValue = "",
-                    ),
-                    SchemaEntry(
-                        key = OIDC_CLIENT_ID_KEY,
-                        type = SettingType.STRING,
-                        description = "OAuth client ID (required when OIDC issuer URL is set)",
-                        uiHint = UIHint.TEXT_FIELD,
-                        defaultValue = "",
-                    ),
-                    SchemaEntry(
-                        key = OIDC_SCOPES_KEY,
-                        type = SettingType.STRING,
-                        description = "Comma-separated OIDC scopes",
-                        uiHint = UIHint.TEXT_FIELD,
-                        defaultValue = DEFAULT_OIDC_SCOPES,
-                    ),
+                    )
                 )
             )
         )
 
-
-        // ── 4. Add button to sidebar ───────────────────────────────────────
+        // ── 4. Add button to sidebar ───────────────────────────────────────────
         kernel.sendRequest<Boolean>(
             targetNamespace = "org.twonote.ui",
             action = "open",
@@ -138,6 +138,7 @@ class SyncPlugin : Plugin {
                 "factory" to PluginUIFactory { ctx ->
                     CompositionLocalProvider(value = LocalAppKernel provides kernel) {
                         val scope = rememberCoroutineScope()
+                        val isSignedIn = loginVm.state is LoginState.Received
                         IconButton(
                             onClick = {
                                 scope.launch {
@@ -149,12 +150,17 @@ class SyncPlugin : Plugin {
                                             "id" to "twonote-sync-popup",
                                             "factory" to PluginUIFactory { ctx ->
                                                 CompositionLocalProvider(LocalAppKernel provides kernel) {
-                                                    val authManager = remember { AuthManager(kernel) }
-                                                    val viewModel = remember { LoginViewModel(kernel, authManager) }
-                                                    LaunchedEffect(Unit) { viewModel.initialize(authCallbacks) }
-                                                    LoginScreen(
-                                                        viewModel = viewModel,
-                                                        context = ctx
+                                                    SyncPopup(
+                                                        kernel        = kernel,
+                                                        loginVm       = loginVm,
+                                                        stateStore    = stateStore,
+                                                        noteIndex     = noteIndex,
+                                                        onEngineStart = { store, index, token ->
+                                                            // Managed automatically by SyncPlugin scope now.
+                                                        },
+                                                        onSyncNow     = { syncEngine?.syncNow() },
+                                                        isSyncing     = syncEngine?.isSyncing?.collectAsState()?.value ?: false,
+                                                        context = ctx,
                                                     )
                                                 }
                                             },
@@ -168,15 +174,16 @@ class SyncPlugin : Plugin {
                             AppSvgIcon(
                                 name = "account",
                                 size = IconSize.LARGE_DESKTOP,
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = if (isSignedIn) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
                             )
                         }
                     }
                 }
             )
         )
-
-
-
     }
 }

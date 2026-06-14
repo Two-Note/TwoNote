@@ -1,6 +1,22 @@
 # ── Stage 1: Build wasmJs distribution ─────────────────────────────────────
 FROM gradle:8.14.3-jdk21 AS builder
-RUN apt-get update && apt-get install -y git libatomic1 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y git libatomic1 build-essential unzip && rm -rf /var/lib/apt/lists/*
+
+ENV ANDROID_CMDLINE_TOOLS_VERSION="11076708"
+ENV ANDROID_HOME="/opt/android-sdk"
+ENV PATH="$ANDROID_HOME/cmdline-tools/20.0/bin:$ANDROID_HOME/platform-tools:${PATH}"
+
+RUN mkdir -p "$ANDROID_HOME/cmdline-tools" && \
+    curl -sS "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip" -o cmdline-tools.zip && \
+    unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools" && \
+    mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/20.0" || true && \
+    rm cmdline-tools.zip && \
+    yes | sdkmanager --licenses > /dev/null || true && \
+    yes | sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" > /dev/null || true
+
+# Install Rust (needed for shared configuration even if target is wasm)
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+ENV PATH="/root/.cargo/bin:${PATH}"
 
 WORKDIR /app
 
@@ -9,10 +25,14 @@ ENV GRADLE_OPTS="-Dorg.gradle.internal.http.connectionTimeout=120000 -Dorg.gradl
 # Copy Gradle wrapper and config first for better layer caching
 COPY gradle/ gradle/
 COPY gradle.properties settings.gradle.kts build.gradle.kts ./
+RUN echo "sdk.dir=$ANDROID_HOME" > local.properties && \
+    echo "ndk.dir=$ANDROID_HOME/ndk/27.0.12077973" >> local.properties
 COPY .git ./.git
 
 # Copy all sub-project build files and source (excluding composeApp/src)
 COPY composeApp/build.gradle.kts composeApp/
+COPY composeApp/webpack.config.d composeApp/webpack.config.d
+COPY composeApp/yjs-bootstrap.js composeApp/
 COPY shared/build.gradle.kts shared/
 COPY shared/src shared/src
 COPY plugins/ plugins/
@@ -22,6 +42,7 @@ COPY icons/build.gradle.kts icons/
 COPY icons/src icons/src
 COPY components/build.gradle.kts components/
 COPY components/src components/src
+COPY rust/ rust/
 
 # Build all dependency modules (caches compiled outputs including KSP metadata)
 RUN gradle :composeApp:wasmJsBrowserDistribution --no-daemon -x test

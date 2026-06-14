@@ -2,7 +2,7 @@ package org.twonote.routes
 
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
-import org.twonote.models.AuthConfig
+import org.twonote.sync.api.AuthConfig
 import org.twonote.models.OidcDiscovery
 
 /**

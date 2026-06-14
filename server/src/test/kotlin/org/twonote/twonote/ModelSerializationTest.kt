@@ -4,7 +4,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import org.twonote.models.ApiError
-import org.twonote.models.AuthConfig
+import org.twonote.sync.api.AuthConfig
 import org.twonote.models.OidcDiscovery
 import kotlin.test.Test
 import kotlin.test.assertEquals
