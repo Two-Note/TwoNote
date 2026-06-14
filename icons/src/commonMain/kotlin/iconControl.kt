@@ -15,6 +15,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.svg.SvgDecoder
 import org.jetbrains.compose.resources.ExperimentalResourceApi
+import org.twonote.api.extensions.logE
 import twonote.icons.generated.resources.Res
 
 
@@ -66,11 +67,12 @@ fun AppSvgIcon(
     val fullPath = "files/$name.svg"
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
 
+    val kernel = org.twonote.api.LocalAppKernel.current
     LaunchedEffect(name) {
         try {
             bytes = Res.readBytes(fullPath)
         } catch (e: Exception) {
-            println("Error while loading icon: ${e.message}")
+            kernel.logE("Error while loading icon: ${e.message}", e)
         }
     }
 

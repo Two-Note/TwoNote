@@ -18,6 +18,7 @@ captures
 .externalNativeBuild
 .cxx
 .env
+docker/garage.generated.env
 .env.production
 hs_err_pid*
 replay_pid*
@@ -46,4 +47,6 @@ coverage/
 dokka/
 docs/dokka/
 site/dokka/
-
+target/
+.android-sdk/
+.android-sdk-clean/

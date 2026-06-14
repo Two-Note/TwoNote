@@ -48,7 +48,7 @@ variables:
 # JVM base – for Server, Desktop, Web, Pages
 #   • gradle:jdk21 (Debian-based, git + binutils pre-installed)
 .jvm_base:
-  image: gradle:jdk21
+  image: gradle:8.7-jdk21
   cache:
     key:
       files:
@@ -60,21 +60,26 @@ variables:
     policy: pull-push
   before_script:
     - chmod +x ./gradlew
+    - mkdir -p "$ANDROID_HOME/ndk/dummy"
+    - echo "ndk.dir=$ANDROID_HOME/ndk/dummy" > local.properties
+    - export PATH="$HOME/.cargo/bin:$PATH"
+    - apt-get update -qq && apt-get install -y -qq curl build-essential
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 
 # Web base – for JS / Wasm targets (needs libatomic1)
 .web_base:
   extends: .jvm_base
   before_script:
-    - chmod +x ./gradlew
+    - !reference [.jvm_base, before_script]
     - apt-get update -qq && apt-get install -y -qq libatomic1
 
 # Android base – for Android build + test
-#   • Alpine-based image with JDK 21 + Android SDK pre-installed
+#   • Debian-based image with JDK 21, we install Android SDK
 .android_base:
-  image: ghcr.io/alvr/alpine-android:android-36-jdk21-v2026.02.20
+  image: gradle:8.7-jdk21
   variables:
-    ANDROID_HOME: /opt/sdk
-    ANDROID_SDK_ROOT: /opt/sdk
+    ANDROID_HOME: "$CI_PROJECT_DIR/.android-sdk"
+    ANDROID_SDK_ROOT: "$CI_PROJECT_DIR/.android-sdk"
   cache:
     key:
       files:
@@ -86,7 +91,18 @@ variables:
     policy: pull-push
   before_script:
     - chmod +x ./gradlew
-    - export PATH="$ANDROID_HOME/cmdline-tools/20.0/bin:$ANDROID_HOME/platform-tools:$PATH"
+    - export PATH="$ANDROID_HOME/cmdline-tools/20.0/bin:$ANDROID_HOME/platform-tools:$HOME/.cargo/bin:$PATH"
+    - apt-get update -qq && apt-get install -y -qq curl build-essential unzip
+    - mkdir -p "$ANDROID_HOME/cmdline-tools"
+    - curl -sS "https://dl.google.com/android/repository/commandlinetools-linux-${ANDROID_CMDLINE_TOOLS_VERSION}_latest.zip" -o cmdline-tools.zip
+    - unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
+    - mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/20.0" || true
+    - rm cmdline-tools.zip
+    - yes | sdkmanager --licenses > /dev/null || true
+    - yes | sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" > /dev/null || true
+    - echo "ndk.dir=$ANDROID_HOME/ndk/27.0.12077973" > local.properties
+    - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+    - git config --global --add safe.directory "$CI_PROJECT_DIR"
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  BUILD STAGE
@@ -126,7 +142,7 @@ build:desktop:
   tags:
     - saas-linux-medium-amd64
   before_script:
-    - chmod +x ./gradlew
+    - !reference [.jvm_base, before_script]
     - apt-get update -qq && apt-get install -y -qq fakeroot
   script:
     - ./gradlew :composeApp:packageDistributionForCurrentOS

@@ -9,12 +9,20 @@ import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import org.twonote.auth.OidcService
+import org.twonote.db.DatabaseFactory
 import org.twonote.models.ApiError
 import org.twonote.plugins.configureHTTP
 import org.twonote.plugins.configureSecurity
 import org.twonote.plugins.configureSerialization
+import org.twonote.repositories.AccessDeniedException
 import org.twonote.routes.authRoutes
+import org.twonote.routes.noteRoutes
+import org.twonote.routes.noteUpdateRoutes
+import org.twonote.routes.snapshotRoutes
+import org.twonote.routes.syncUserKeyRoutes
 import org.twonote.routes.userRoutes
+import org.twonote.routes.workspaceFileRoutes
+import org.twonote.routes.workspaceRoutes
 
 /**
  * Application entry point.
@@ -22,10 +30,57 @@ import org.twonote.routes.userRoutes
  * Starts an embedded [Netty] server on port `8080` and delegates all setup to [Application.module].
  */
 fun main() {
-    val host = System.getenv("SERVER_HOST") ?: "0.0.0.0"
-    val port = System.getenv("SERVER_PORT")?.toIntOrNull() ?: 8081
+    loadDotEnv()
+    val host = System.getenv("SERVER_HOST") ?: System.getProperty("SERVER_HOST") ?: "0.0.0.0"
+    val port = (System.getenv("SERVER_PORT") ?: System.getProperty("SERVER_PORT"))?.toIntOrNull() ?: 8081
     embeddedServer(Netty, port = port, host = host, module = Application::module)
         .start(wait = true)
+}
+
+/**
+ * Loads environment files and injects any keys not already present as real
+ * environment variables into JVM system properties.  Loading order:
+ *
+ * 1. `docker/garage.generated.env` — Garage-generated S3 credentials written by
+ *    the `garage-init` container on first run.  Loaded first so they take
+ *    precedence over the placeholder values in `.env`.
+ * 2. `docker/.env` — all other configuration (database, OIDC, ports, …).
+ *
+ * Real environment variables always win: a key already set in the process
+ * environment is never overwritten by either file.
+ */
+private fun loadDotEnv() {
+    // Generated Garage credentials take precedence over .env placeholders.
+    listOf("docker/garage.generated.env", "../docker/garage.generated.env")
+        .map { java.io.File(it) }
+        .firstOrNull { it.exists() }
+        ?.let { loadEnvFile(it) }
+
+    listOf("docker/.env", "../docker/.env")
+        .map { java.io.File(it) }
+        .firstOrNull { it.exists() }
+        ?.let { loadEnvFile(it) }
+}
+
+/**
+ * Reads [file] line by line, parsing `KEY=value` pairs, and injects each key
+ * into JVM system properties unless it is already set as a real environment
+ * variable or system property.
+ */
+private fun loadEnvFile(file: java.io.File) {
+    var loaded = 0
+    file.readLines()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") && "=" in it }
+        .forEach { line ->
+            val key   = line.substringBefore("=").trim()
+            val value = line.substringAfter("=").substringBefore(" #").trim()
+            if (System.getenv(key) == null && System.getProperty(key) == null) {
+                System.setProperty(key, value)
+                loaded++
+            }
+        }
+    if (loaded > 0) org.slf4j.LoggerFactory.getLogger("Environment").info("Loaded $loaded key(s) from ${file.canonicalPath}")
 }
 
 /**
@@ -48,6 +103,9 @@ fun main() {
  * | `OIDC_SCOPES`          | `openid,profile,email`                        | Comma-separated list of scopes                                              |
  */
 fun Application.module() {
+    // ── Database ───────────────────────────────────────────────────────────
+    DatabaseFactory.init()
+
     // ── Config from env (with dev defaults) ────────────────────────────────
     val oidcIssuer     = System.getenv("OIDC_ISSUER")        ?: "http://localhost:9400/default"
     val oidcExternalIssuer = System.getenv("OIDC_EXTERNAL_ISSUER") ?: oidcIssuer
@@ -83,13 +141,19 @@ fun Application.module() {
     // ── Plugins ────────────────────────────────────────────────────────────
     configureSerialization()
     configureHTTP()
-    configureSecurity(discovery)
+    configureSecurity(publicDiscovery)
     install(StatusPages) {
         status(HttpStatusCode.NotFound) { call, _ ->
             call.respond(HttpStatusCode.NotFound, ApiError(status = HttpStatusCode.NotFound.value, code = "NOT_FOUND", message = "The requested resource was not found."))
         }
         status(HttpStatusCode.Forbidden) { call, _ ->
             call.respond(HttpStatusCode.Forbidden, ApiError(status= HttpStatusCode.Forbidden.value, code = "FORBIDDEN", message = "You do not have permission to access this resource."))
+        }
+        exception<io.ktor.server.plugins.NotFoundException> { call, cause ->
+            call.respond(HttpStatusCode.NotFound, ApiError(status = HttpStatusCode.NotFound.value, code = "NOT_FOUND", message = cause.message ?: "Note not found"))
+        }
+        exception<AccessDeniedException> { call, _ ->
+            call.respond(HttpStatusCode.Forbidden, ApiError(status = HttpStatusCode.Forbidden.value, code = "FORBIDDEN", message = "You do not have permission to access this resource."))
         }
         exception<Throwable> { call, cause ->
             call.application.log.error("Unhandled exception", cause)
@@ -107,5 +171,11 @@ fun Application.module() {
         )
 
         userRoutes()
+        syncUserKeyRoutes()
+        workspaceRoutes()
+        noteRoutes()
+        noteUpdateRoutes()
+        snapshotRoutes()
+        workspaceFileRoutes()
     }
 }

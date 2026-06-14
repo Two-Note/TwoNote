@@ -9,7 +9,7 @@ import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.routing.*
 import io.ktor.server.testing.*
 import kotlinx.serialization.json.Json
-import org.twonote.models.AuthConfig
+import org.twonote.sync.api.AuthConfig
 import org.twonote.models.OidcDiscovery
 import org.twonote.routes.authRoutes
 import kotlin.test.Test

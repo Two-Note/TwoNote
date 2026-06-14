@@ -11,6 +11,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import org.twonote.api.UIContext
+import org.twonote.icons.AppSvgIcon
+import org.twonote.icons.IconSize
 import org.twonote.components.ButtonType
 import org.twonote.components.TwoNoteButton
 
@@ -18,13 +20,18 @@ import org.twonote.components.TwoNoteButton
 internal fun LoginScreen(
     viewModel: LoginViewModel,
     @Suppress("UNUSED_PARAMETER") context: UIContext,
+    // Vault state and navigation callbacks — null when not yet known (not logged in).
+    vaultStatus: VaultStatus? = null,
+    onSetupVault: (() -> Unit)? = null,
+    onUnlockVault: (() -> Unit)? = null,
+    onSyncNow: (() -> Unit)? = null,
+    isSyncing: Boolean = false,
 ) {
-    val state = viewModel.state
+    val state      = viewModel.state
     val oidcIssuer = viewModel.oidcIssuer
 
-    DisposableEffect(Unit) {
-        onDispose { viewModel.dispose() }
-    }
+    // LoginViewModel is plugin-level and must not be disposed when this
+    // composable leaves the composition (popup closed / screen switched).
 
     Box(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -40,7 +47,7 @@ internal fun LoginScreen(
         ) {
             Text(
                 text = if (state is LoginState.Received) {
-                    "Signed in as ${(state as LoginState.Received).claims.displayName}"
+                    "Signed in as ${state.claims.displayName}"
                 } else {
                     "Sign in to sync your notes"
                 },
@@ -52,8 +59,71 @@ internal fun LoginScreen(
 
             when (val s = state) {
                 is LoginState.Received -> {
+                    // ── Vault action ─────────────────────────────────────────
+                    when (vaultStatus) {
+                        VaultStatus.NO_VAULT -> {
+                            Button(
+                                onClick  = { onSetupVault?.invoke() },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) {
+                                Text("Set up end-to-end encryption")
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text  = "Your notes will be encrypted before leaving this device.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        VaultStatus.LOCKED -> {
+                            Button(
+                                onClick  = { onUnlockVault?.invoke() },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) {
+                                Text("Unlock vault to start sync")
+                            }
+                        }
+                        VaultStatus.UNLOCKED -> {
+                            Text(
+                                text  = "Sync is active.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Button(
+                                onClick  = { onSyncNow?.invoke() },
+                                enabled  = !isSyncing,
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                            ) {
+                                if (isSyncing) {
+                                    CircularProgressIndicator(
+                                        modifier    = Modifier.size(18.dp),
+                                        color       = MaterialTheme.colorScheme.onPrimary,
+                                        strokeWidth = 2.dp,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Syncing…")
+                                } else {
+                                    AppSvgIcon(
+                                        name     = "synchronized",
+                                        size     = IconSize.SMALL,
+                                        tint     = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Sync now")
+                                }
+                            }
+                        }
+                        null -> {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        }
+                    }
+
                     Spacer(Modifier.height(16.dp))
-                    FilledTonalButton(onClick = { viewModel.logout() }) {
+                    FilledTonalButton(
+                        onClick  = { viewModel.logout() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text("Sign out")
                     }
                 }
@@ -71,17 +141,30 @@ internal fun LoginScreen(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                     Spacer(Modifier.height(16.dp))
-                    TwoNoteButton(onClick = { viewModel.retry() }, text = "Try again")
+                    TwoNoteButton(text = "Try again", onClick = { viewModel.retry() })
                 }
 
                 else -> {
-                    TwoNoteButton(
-                        text = if (state is LoginState.WaitingForCallback) "Signing in..." else "Sign in with OIDC",
-                        onClick = { viewModel.login() },
-                        modifier = Modifier.height(48.dp),
-                        enabled = state != LoginState.WaitingForCallback,
-                        type = ButtonType.PRIMARY
-                    )
+                    if (state is LoginState.WaitingForCallback) {
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            enabled = false,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier    = Modifier.size(24.dp),
+                                color       = MaterialTheme.colorScheme.onPrimary,
+                                strokeWidth = 2.dp
+                            )
+                        }
+                    } else {
+                        TwoNoteButton(
+                            text = "Sign in with OIDC",
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            onClick  = { viewModel.login() }
+                        )
+                    }
                 }
             }
 
@@ -89,7 +172,7 @@ internal fun LoginScreen(
             HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(16.dp))
             Text(
-                text = "OIDC Server:" + oidcIssuer ?: "Connecting...",
+                text  = "OIDC Server: ${oidcIssuer ?: "Connecting…"}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline
             )

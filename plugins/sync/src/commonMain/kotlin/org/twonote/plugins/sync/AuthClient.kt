@@ -2,6 +2,7 @@ package org.twonote.plugins.sync
 
 import io.ktor.client.*
 import io.ktor.client.call.*
+import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.client.request.forms.*
@@ -16,7 +17,9 @@ import org.twonote.api.extensions.deleteSecret
 import org.twonote.api.extensions.getSecret
 import org.twonote.api.extensions.openBrowserWithRedirect
 import org.twonote.api.extensions.setSecret
-import org.twonote.models.AuthConfig
+import org.twonote.sync.api.AuthConfig
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Standard OIDC Well-Known Discovery response.
@@ -37,6 +40,12 @@ internal data class TokenResponse(
     @SerialName("id_token") val idToken: String? = null,
     @SerialName("refresh_token") val refreshToken: String? = null,
     @SerialName("expires_in") val expiresIn: Int? = null,
+    /**
+     * Absolute epoch-millisecond timestamp at which [accessToken] expires.
+     * Not returned by the OIDC provider — computed and stored by the client
+     * when the token is first saved (or refreshed).
+     */
+    @SerialName("expires_at") val expiresAt: Long? = null,
     /** OAuth error code, present when the authorization server returns an error. */
     @SerialName("error") val error: String? = null,
     /** Human-readable description of the error. */
@@ -47,9 +56,15 @@ internal data class TokenResponse(
  * Orchestrates the OIDC login flow.
  */
 internal class AuthManager(private val kernel: TwoNoteKernel) {
+    private val refreshMutex = Mutex()
     private val httpClient = HttpClient {
         install(ContentNegotiation) {
             json(Json { ignoreUnknownKeys = true })
+        }
+        install(HttpTimeout) {
+            requestTimeoutMillis = 15000
+            connectTimeoutMillis = 15000
+            socketTimeoutMillis = 15000
         }
     }
 
@@ -166,6 +181,33 @@ internal class AuthManager(private val kernel: TwoNoteKernel) {
 
         return response
     }
+
+    /**
+     * Exchanges a refresh token for a new access token (and possibly a new refresh token).
+     *
+     * Throws if the refresh token is expired or revoked — the caller should handle this by
+     * clearing the stored session and prompting the user to log in again.
+     */
+    suspend fun refreshAccessToken(refreshToken: String): TokenResponse = refreshMutex.withLock {
+        val config = fetchOidcConfig()
+        val response: TokenResponse = httpClient.submitForm(
+            url = config.tokenEndpoint,
+            formParameters = parameters {
+                append("grant_type", "refresh_token")
+                append("refresh_token", refreshToken)
+                append("client_id", config.clientId)
+                append("scope", config.scopes.joinToString(" "))
+            }
+        ).body()
+
+        if (response.error != null) {
+            throw Exception("Token refresh failed: ${response.error} – ${response.errorDescription ?: "no description"}")
+        }
+        if (response.accessToken == null) {
+            throw Exception("Token refresh returned no access_token")
+        }
+        return response
+    }
 }
 
 /**
@@ -186,5 +228,6 @@ internal fun buildAuthUrl(config: AuthConfig, codeVerifier: String, state: Strin
         append("&state=$state")
         append("&code_challenge=$codeChallenge")
         append("&code_challenge_method=${config.codeChallengeMethod}")
+        append("&audience=${config.clientId}")
     }
 }

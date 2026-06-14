@@ -19,8 +19,6 @@ import org.twonote.api.extensions.registerCapability
 import org.twonote.generated.GeneratedPluginManifest
 
 import org.twonote.api.FileSystemProvider
-import org.twonote.api.extensions.getSettingOrDefault
-import org.twonote.api.models.SettingScope
 import org.twonote.api.models.LogLevel
 import org.twonote.kernel.logging.ConsoleLogger
 import org.twonote.kernel.logging.FileLogger
@@ -29,6 +27,9 @@ import org.twonote.kernel.CoreTwoNoteKernel
 import org.twonote.kernel.PluginManager
 import org.twonote.shared.intents.AppIntentBridge
 import org.twonote.twonote.intents.installBrowserIntentHandling
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 @Preview(
     uiMode = 0x20, // Dark mode
@@ -49,24 +50,6 @@ fun App() {
             logFile = HostEnv.rootDir / "app.log"
         )
         CoreTwoNoteKernel(logger = CompositeLogger(listOf(consoleLogger, fileLogger)))
-    }
-
-    LaunchedEffect(kernel) {
-        val levelStr = kernel.getSettingOrDefault("log_level", "INFO", SettingScope.GLOBAL) as String
-        val level = try {
-            LogLevel.valueOf(levelStr.uppercase())
-        } catch (e: Exception) {
-            LogLevel.INFO
-        }
-
-        val composite = kernel.logger as? CompositeLogger
-        composite?.loggers?.forEach { logger ->
-            when (logger) {
-                is ConsoleLogger -> logger.minLevel = level
-                is FileLogger -> logger.minLevel = level
-            }
-        }
-        kernel.logger.i("Log level set to $level from settings", context = "org.twonote.kernel")
     }
 
     val pluginManager = remember { PluginManager(kernel) }
@@ -99,9 +82,29 @@ fun App() {
 
         installBrowserIntentHandling(kernel)
 
-        pluginManager.start(manifest.getPlugins())
-        kernel.publishEvent("org.twonote.system.booted", Unit)
+        // Read log level directly from settings.json before plugins start,
+        // bypassing the plugin system (CoreTwoNoteKernel.sendRequestInternal always
+        // throws SecurityException for direct callers without a scoped context).
+        val settingsPath = HostEnv.globalDir / "settings.json"
+        val levelStr = try {
+            val content = FileSystemProvider.fileSystem.read(settingsPath) { readUtf8() }
+            val root = Json.parseToJsonElement(content).jsonObject
+            val sysNs = root["org.twonote.system"]?.jsonObject
+            (sysNs?.get("log_level") as? JsonPrimitive)?.content ?: "INFO"
+        } catch (_: Exception) { "INFO" }
+        val level = try { LogLevel.valueOf(levelStr.uppercase()) } catch (_: Exception) { LogLevel.INFO }
+        val composite = kernel.logger as? CompositeLogger
+        composite?.loggers?.forEach { logger ->
+            when (logger) {
+                is ConsoleLogger -> logger.minLevel = level
+                is FileLogger    -> logger.minLevel = level
+            }
+        }
+        kernel.logger.i("Log level set to $level (read from settings.json)", context = "org.twonote.kernel")
 
+        pluginManager.start(manifest.getPlugins())
+
+        kernel.publishEvent("org.twonote.system.booted", Unit)
 
         AppIntentBridge.installDispatchHandler(kernel.kernelScope) { rawUri ->
             pluginManager.dispatchIntent(rawUri)

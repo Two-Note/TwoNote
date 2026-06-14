@@ -24,6 +24,7 @@ import org.twonote.api.readAsync
 import org.twonote.api.writeAsync
 import org.twonote.api.deleteAsync
 import org.twonote.api.listAsync
+import org.twonote.api.listRecursiveAsync
 
 @Serializable
 data class WorkspaceConfig(
@@ -150,15 +151,33 @@ class IOPlugin: Plugin {
             }
         }
 
+        kernel.registerCapability<FileOperation, List<String>>("workspace.listRecursive", CapabilityVisibility.PROTECTED) { req ->
+            executeInWorkspace(req.path, "list") { target ->
+                fs.listRecursiveAsync(target).map { it.toString().removePrefix(getWorkspaceRoot().toString() + "/") }
+            }
+        }
+
         kernel.registerCapability<FileOperation, String>("workspace.read", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "read") { target ->
                 fs.readAsync(target).decodeToString()
             }
         }
 
+        kernel.registerCapability<FileOperation, ByteArray>("workspace.readBytes", CapabilityVisibility.PROTECTED) { req ->
+            executeInWorkspace(req.path, "read") { target ->
+                fs.readAsync(target)
+            }
+        }
+
         kernel.registerCapability<FileWriteRequest, Unit>("workspace.write", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "write") { target ->
                 fs.writeAsync(target, req.content.encodeToByteArray())
+            }
+        }
+
+        kernel.registerCapability<Pair<String, ByteArray>, Unit>("workspace.writeBytes", CapabilityVisibility.PROTECTED) { req ->
+            executeInWorkspace(req.first, "write") { target ->
+                fs.writeAsync(target, req.second)
             }
         }
 

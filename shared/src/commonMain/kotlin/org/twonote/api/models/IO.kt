@@ -30,8 +30,10 @@ data class FileRenameRequest(val from: String, val to: String)
  *
  * @param action The type of change (e.g., "write", "delete", "rename", "workspace_switched").
  * @param path The path affected by the change.
+ * @param source The namespace of the plugin that triggered the change, or null when emitted
+ *   by the IO plugin itself (i.e. originating from user or editor action).
  */
-data class FileEvent(val action: String, val path: String)
+data class FileEvent(val action: String, val path: String, val source: String? = null)
 
 /**
  * Represents a workspace entry including its display metadata and physical location.

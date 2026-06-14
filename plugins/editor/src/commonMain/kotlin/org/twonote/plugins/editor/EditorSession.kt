@@ -9,6 +9,7 @@ import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import org.twonote.plugins.editor.models.LayerInstance
 import kotlin.time.Duration.Companion.milliseconds
+import org.twonote.api.extensions.logE
 
 /**
  * Per-editor-instance session, owning all layer instances and auto-save lifecycle.
@@ -35,6 +36,7 @@ class EditorSession(
     val viewportHeight: MutableStateFlow<Int> = MutableStateFlow(0),
     val layerContentHeights: MutableMap<String, Int> = mutableMapOf(),
     private val editorManager: EditorManager? = null,
+    private val kernel: org.twonote.api.TwoNoteKernel? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private var pendingSaveJob: Job? = null
@@ -65,7 +67,7 @@ class EditorSession(
         try {
             editorManager?.saveDocument(sessionId)
         } catch (e: Exception) {
-            println("Auto-save failed for session $sessionId: ${e.message}")
+            kernel?.logE("Auto-save failed for session $sessionId", e)
         }
     }
 

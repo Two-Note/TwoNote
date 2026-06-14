@@ -63,6 +63,7 @@ class EditorManager(
             filePath = filePath,
             layers = mutableStateListOf(*layers.toTypedArray()),
             editorManager = this,
+            kernel = kernel,
             scope = scope,
         )
         session.setupAutoSave()
@@ -267,27 +268,24 @@ class EditorManager(
      * @param sessionId The session ID of the document to save.
      * @return `true` if the save succeeded, `false` otherwise.
      */
-    suspend fun saveDocument(sessionId: String): Boolean {
-        val session = openSessions[sessionId] ?: return false
-        if (!sanitizePath(session.filePath)) return false
+    /**
+     * Serializes the current in-memory state of [sessionId] to the on-disk format.
+     * Returns null if the session does not exist or serialization fails.
+     * Does NOT write to disk.
+     */
+    suspend fun serializeDocument(sessionId: String): String? {
+        val session = openSessions[sessionId] ?: return null
+        val mainInstance = session.layers.find { it.layerType == LayerType.MAIN } ?: return null
 
-        val mainInstance = session.layers.find { it.layerType == LayerType.MAIN } ?: return false
-
-        // Serialize MAIN layer state as raw string body (no JSON wrapping)
         val body = mainInstance.state.toString()
 
-        // Build frontmatter layers map (v2 schema with pluginId keys)
-         // MAIN layer is already in document body, do NOT store in frontmatter
-         val fmLayers = mutableMapOf<String, FrontmatterLayer>()
-         for (instance in session.layers) {
-             if (instance.layerType == LayerType.MAIN) continue
-             val content = mapOf("content" to serializeLayerState(instance))
-             fmLayers[instance.pluginId] = FrontmatterLayer(
-                 plugin = instance.pluginId, data = content
-             )
-         }
+        val fmLayers = mutableMapOf<String, FrontmatterLayer>()
+        for (instance in session.layers) {
+            if (instance.layerType == LayerType.MAIN) continue
+            val content = mapOf("content" to serializeLayerState(instance))
+            fmLayers[instance.pluginId] = FrontmatterLayer(plugin = instance.pluginId, data = content)
+        }
 
-        // Include zombie layer data in frontmatter (preserved from unloaded plugins)
         for ((pluginId, serializedState) in session.zombieLayerData) {
             if (pluginId !in fmLayers) {
                 fmLayers[pluginId] = FrontmatterLayer(
@@ -300,7 +298,14 @@ class EditorManager(
         val frontmatter = FrontmatterData(layers = fmLayers)
         val meta = FrontmatterMeta(main_layer = mainInstance.pluginId)
         val document = EditorDocument(frontmatter = frontmatter, body = body, meta = meta)
-        val serializedContent = FrontmatterParser.serialize(document)
+        return try { FrontmatterParser.serialize(document) } catch (_: Exception) { null }
+    }
+
+    suspend fun saveDocument(sessionId: String): Boolean {
+        val session = openSessions[sessionId] ?: return false
+        if (!sanitizePath(session.filePath)) return false
+
+        val serializedContent = serializeDocument(sessionId) ?: return false
 
         return try {
             val writeResult = kernel.sendRequest<Unit>(
@@ -312,6 +317,19 @@ class EditorManager(
         } catch (e: Exception) {
             false
         }
+    }
+
+    /**
+     * Returns the current in-memory serialized content for the session open at [filePath],
+     * or null if no session is open for that path.
+     *
+     * Unlike [saveDocument] this does NOT write to disk — it is used by the sync engine
+     * to read the authoritative (possibly unsaved) editor content so that in-flight edits
+     * are included in CRDT diffs and server pushes without waiting for the auto-save debounce.
+     */
+    suspend fun getContentIfOpen(filePath: String): String? {
+        val session = openSessions.values.find { it.filePath == filePath } ?: return null
+        return serializeDocument(session.sessionId)
     }
 
     /**
@@ -331,6 +349,49 @@ class EditorManager(
             json.encodeToString(serializer, instance.state)
         } catch (e: Exception) {
             instance.state.toString()
+        }
+    }
+
+    /**
+     * Reloads the MAIN layer content from disk for any session currently open at [filePath].
+     *
+     * Called when an external write (e.g. from the sync plugin) updates a file that the editor
+     * has open. Does nothing if no session is open for that path.
+     */
+    fun reloadIfOpen(filePath: String) {
+        val session = openSessions.values.find { it.filePath == filePath } ?: return
+        scope.launch {
+            val document = loadDocument(filePath)
+            
+            val fmMap = mutableMapOf<String, FrontmatterLayer>()
+            for ((key, fmLayer) in document.frontmatter.layers) {
+                if (key == "twonote:meta") continue
+                val actualPluginId = if (fmLayer.plugin.isNotBlank()) fmLayer.plugin else key
+                fmMap[actualPluginId] = fmLayer
+            }
+
+            for (instance in session.layers) {
+                if (instance.layerType == LayerType.MAIN) {
+                    // Main layer body from document.body
+                    instance.restoreStateFromDecoded(document.body)
+                } else {
+                    // Background/overlay from frontmatter data
+                    val rawContent = fmMap[instance.pluginId]?.data?.get("content").orEmpty()
+                    if (rawContent.isNotEmpty()) {
+                        val plugin = layerRegistry.getPluginByPluginId(instance.pluginId)
+                        if (plugin != null) {
+                            try {
+                                @Suppress("UNCHECKED_CAST")
+                                val serializer = plugin.stateSerializer as KSerializer<Any>
+                                val decoded = json.decodeFromString(serializer, rawContent)
+                                instance.restoreStateFromDecoded(decoded)
+                            } catch (e: Exception) {
+                                // Ignore decode error
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -1,3 +1,6 @@
+import gobley.gradle.GobleyHost
+import gobley.gradle.cargo.dsl.android
+import gobley.gradle.cargo.dsl.jvm
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -8,7 +11,9 @@ plugins {
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.dokka)
-
+    alias(libs.plugins.gobley.cargo)
+    alias(libs.plugins.gobley.uniffi)
+    kotlin("plugin.atomicfu") version libs.versions.kotlin.get()
 }
 
 kotlin {
@@ -48,6 +53,7 @@ kotlin {
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.cryptography.core)
             implementation(libs.cryptography.providerOptimal)
+            implementation(libs.uuid)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -65,5 +71,37 @@ android {
     }
     defaultConfig {
         minSdk = libs.versions.android.minSdk.get().toInt()
+    }
+}
+
+cargo {
+    // Rust crate lives in /rust/ at the repo root (one level up from :shared)
+    packageDirectory = layout.projectDirectory.dir("../rust")
+
+    // Only embed the native lib for the current build host's JVM target.
+    builds.jvm {
+        embedRustLibrary = (rustTarget == GobleyHost.current.rustTarget)
+    }
+
+    // Build and bundle libtwonote_crdt.so for all Android ABIs.
+    builds.android {}
+}
+
+uniffi {
+    generateFromLibrary {
+        namespace = "twonote_crdt"
+        // Use the JVM host binary for bindgen — Android NDK not required.
+        build = GobleyHost.current.rustTarget
+    }
+}
+
+
+dokka {
+    dokkaSourceSets {
+        configureEach {
+            if (name.contains("wasmJs") || name.contains("jsMain")) {
+                suppress.set(true)
+            }
+        }
     }
 }

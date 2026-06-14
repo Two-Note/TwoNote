@@ -1,4 +1,4 @@
-package org.twonote.models
+package org.twonote.sync.api
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable

@@ -32,6 +32,9 @@ fun main() {
     val intentUri = buildIntentUri()
     if (intentUri != null) {
         AppIntentBridge.onIncomingIntent(intentUri)
+        // Clean up the URL so it doesn't stay polluted with callback parameters
+        // Using replaceState so we don't reload the page and interrupt the Auth workflow
+        window.history.replaceState(null, "", window.location.origin)
     }
 
     ComposeViewport {

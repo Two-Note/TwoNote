@@ -2,7 +2,6 @@ package org.twonote.plugins.sync
 
 import org.twonote.api.TwoNoteKernel
 import org.twonote.api.extensions.getSettingOrDefault
-import org.twonote.twonote.SERVER_PORT
 
 /**
  * Setting key for the sync server base URL.
@@ -29,7 +28,8 @@ internal const val OIDC_SCOPES_KEY = "oidc_scopes"
 /**
  * Default base URL of the TwoNote sync server.
  */
-internal const val DEFAULT_SYNC_SERVER_URL = "http://localhost:$SERVER_PORT"
+internal val DEFAULT_SYNC_SERVER_URL: String
+    get() = defaultSyncServerUrl
 
 /**
  * Default OIDC scopes used when no explicit scopes are configured.

@@ -1,0 +1,12 @@
+[package]
+name = "twonote-crdt"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+uniffi = "0.29"
+yrs = "0.27"
+
+[lib]
+name = "twonote_crdt"
+crate-type = ["cdylib", "staticlib"]

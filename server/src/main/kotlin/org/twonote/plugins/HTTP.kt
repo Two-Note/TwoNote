@@ -18,5 +18,11 @@ fun Application.configureHTTP() {
         anyHost() // TODO: Replace with explicit allow-list before production deployment
         allowHeader(HttpHeaders.Authorization)
         allowHeader(HttpHeaders.ContentType)
+        allowMethod(HttpMethod.Options)
+        allowMethod(HttpMethod.Delete)
+        allowMethod(HttpMethod.Patch)
+        allowMethod(HttpMethod.Put)
+        allowMethod(HttpMethod.Post)
+        allowMethod(HttpMethod.Get)
     }
 }

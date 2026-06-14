@@ -15,7 +15,7 @@ fun initAndroidEnv(context: Context) {
  * Testing only — do not use outside unit tests.
  *
  * Overrides [HostEnvironment.rootDir] without requiring [initAndroidEnv].
- * When set, [rootDir] returns this value instead of [androidRoot].
+ * When set, `rootDir` returns this value instead of `androidRoot`.
  */
 var __androidRootTestOnly: Path? = null
 

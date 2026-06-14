@@ -5,7 +5,7 @@ import dev.whyoleg.cryptography.algorithms.AES
 
 /**
  * AES-256-GCM encryption for secrets storage, backed by
- * [dev.whyoleg.cryptography] with the optimal provider for each platform
+ * `dev.whyoleg.cryptography` with the optimal provider for each platform
  * (JCA on JVM/Android, WebCrypto on JS/Wasm, CryptoKit on Apple).
  *
  * The encrypted output format is: **IV (12 bytes) || ciphertext || GCM tag (16 bytes)**,

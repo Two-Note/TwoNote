@@ -1,0 +1,139 @@
+# Base infrastructure — postgres, garage (S3).
+# Included by server_dev.yml and (transitively) frontend_dev.yml.
+name: twonote
+
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB:-twonote}
+      POSTGRES_USER:     ${POSTGRES_USER:-twonote}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-twonote}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"   # exposed so the server can connect when run on the host
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-twonote} -d ${POSTGRES_DB:-twonote}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ── Garage (S3-compatible object store) ────────────────────────────────────
+  garage:
+    image: dxflrs/garage:v2.3.0
+    restart: unless-stopped
+    volumes:
+      - ./garage.toml:/etc/garage.toml:ro
+      - garage-meta:/var/lib/garage/meta
+      - garage-data:/var/lib/garage/data
+    environment:
+      # Secrets read by garage.toml via ${...} expansion (Garage v1.0+)
+      GARAGE_RPC_SECRET:    ${GARAGE_RPC_SECRET:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      GARAGE_ADMIN_TOKEN:   ${GARAGE_ADMIN_TOKEN:-super-secret-admin-token-123}
+      GARAGE_METRICS_TOKEN: ${GARAGE_METRICS_TOKEN:-metrics-token-dev-000}
+    command: /garage server --single-node
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+
+  # ── Garage init (idempotent bucket + key provisioning) ──────────────────────
+  # Uses alpine + curl to call Garage's admin REST API.
+  # The garage image is distroless (no shell), so we drive provisioning over HTTP
+  # instead of using the /garage CLI binary.
+  #
+  # Garage v2 does not accept a predetermined key ID/secret via ?import — it
+  # always generates its own credentials.  We therefore let Garage generate the
+  # key, then write the resulting credentials to ./garage.generated.env so the
+  # Ktor server (running on the host) can load them at startup.
+  garage-init:
+    image: alpine:3
+    restart: on-failure
+    depends_on:
+      garage:
+        condition: service_healthy
+    volumes:
+      - ./:/docker-config/
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        apk add --no-cache curl jq >/dev/null 2>&1
+
+        ADMIN=http://garage:3903
+        TOKEN=$$GARAGE_ADMIN_TOKEN
+        BUCKET=$$S3_BUCKET
+        CREDS_FILE=/docker-config/garage.generated.env
+
+        # ── Idempotency: reuse existing key if still valid in Garage ──────────
+        KEY_ID=""
+        KEY_SECRET=""
+        if [ -f "$$CREDS_FILE" ]; then
+          PREV_KEY_ID=$$(grep '^S3_ACCESS_KEY=' "$$CREDS_FILE" 2>/dev/null | cut -d= -f2)
+          if [ -n "$$PREV_KEY_ID" ]; then
+            HTTP_STATUS=$$(curl -s -o /dev/null -w "%{http_code}" \
+              "$$ADMIN/v1/key?id=$$PREV_KEY_ID" \
+              -H "Authorization: Bearer $$TOKEN")
+            if [ "$$HTTP_STATUS" = "200" ]; then
+              echo "==> Key $$PREV_KEY_ID still valid — reusing."
+              KEY_ID=$$PREV_KEY_ID
+              KEY_SECRET=$$(grep '^S3_SECRET_KEY=' "$$CREDS_FILE" 2>/dev/null | cut -d= -f2)
+            else
+              echo "==> Stored key not found in Garage (HTTP $$HTTP_STATUS) — creating new key."
+            fi
+          fi
+        fi
+
+        # ── Create key if we don't have one ──────────────────────────────────
+        if [ -z "$$KEY_ID" ]; then
+          echo "==> Creating Garage access key..."
+          KEY_RESP=$$(curl -sf -X POST "$$ADMIN/v1/key" \
+            -H "Authorization: Bearer $$TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"twonote-key"}')
+          KEY_ID=$$(echo "$$KEY_RESP" | jq -r '.accessKeyId')
+          KEY_SECRET=$$(echo "$$KEY_RESP" | jq -r '.secretAccessKey')
+          echo "    created key: $$KEY_ID"
+
+          echo "==> Writing credentials to $$CREDS_FILE..."
+          printf 'S3_ACCESS_KEY=%s\nS3_SECRET_KEY=%s\n' "$$KEY_ID" "$$KEY_SECRET" > "$$CREDS_FILE"
+        fi
+
+        # ── Bucket (idempotent) ───────────────────────────────────────────────
+        echo "==> Creating bucket $$BUCKET (idempotent)..."
+        curl -sf -X POST "$$ADMIN/v1/bucket" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"globalAlias\":\"$$BUCKET\"}" \
+          -o /dev/null || true
+
+        echo "==> Resolving bucket ID..."
+        BUCKET_ID=$$(curl -sf "$$ADMIN/v1/bucket?globalAlias=$$BUCKET" \
+          -H "Authorization: Bearer $$TOKEN" \
+          | jq -r '.id')
+        echo "    bucket id: $$BUCKET_ID"
+
+        # ── Grant key RWO on the bucket ───────────────────────────────────────
+        echo "==> Granting key RWO on $$BUCKET..."
+        curl -sf -X POST "$$ADMIN/v1/bucket/allow" \
+          -H "Authorization: Bearer $$TOKEN" \
+          -H "Content-Type: application/json" \
+          -d "{\"bucketId\":\"$$BUCKET_ID\",\"accessKeyId\":\"$$KEY_ID\",\"permissions\":{\"read\":true,\"write\":true,\"owner\":true}}" \
+          -o /dev/null || true
+
+        echo "==> Done. Key: $$KEY_ID"
+    environment:
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-super-secret-admin-token-123}
+      S3_BUCKET:          ${S3_BUCKET:-twonote}
+
+volumes:
+  postgres-data:
+  garage-meta:
+  garage-data:

@@ -1,8 +1,7 @@
-
 name: twonote
 
 include:
-  - server_dev.yml
+  - server_dev.yml   # pulls in compose.yml (postgres, garage) and garage-ui from server_dev.yml + oidc-mock + nginx
 
 services:
   backend:
@@ -14,12 +13,27 @@ services:
       - "${BACKEND_PORT:-8081}:8081"
     environment:
       KTOR_ENV: production
-      OIDC_ISSUER: http://oidc-mock:8080/default
-      OIDC_EXTERNAL_ISSUER: http://localhost:${OIDC_PORT:-8080}/default
-      OIDC_CLIENT_ID: "twonote-dev"
-      OIDC_REDIRECT_URI: http://localhost:8080/default
+      # OIDC
+      OIDC_ISSUER:          http://oidc-mock:8080/default
+      OIDC_EXTERNAL_ISSUER: http://localhost:${OIDC_PORT:-9400}/default
+      OIDC_CLIENT_ID:       twonote-dev
+      OIDC_REDIRECT_URI:    http://localhost:${OIDC_PORT:-9400}/default
+      # Database
+      DB_URL:      jdbc:postgresql://postgres:5432/${POSTGRES_DB:-twonote}
+      DB_USER:     ${POSTGRES_USER:-twonote}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-twonote}
+      # S3 / Garage
+      S3_ENDPOINT:   http://garage:3900
+      S3_EXTERNAL_ENDPOINT: ${S3_EXTERNAL_ENDPOINT:-http://localhost:${NGINX_PORT:-8090}/s3}
+      S3_BUCKET:     ${S3_BUCKET:-twonote}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-twonote-access-key}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-twonote-secret-key}
     depends_on:
       oidc-mock:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      garage:
         condition: service_healthy
     restart: unless-stopped
 
@@ -37,4 +51,3 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
-

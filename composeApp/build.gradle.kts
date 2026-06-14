@@ -134,6 +134,7 @@ kotlin {
             implementation(libs.kotlinx.coroutinesCore)
             implementation(libs.okio)
             implementation(libs.ktor.http)
+            implementation(libs.kotlinx.serialization.json)
         }
         commonMain {
             kotlin.srcDir(generatePluginManifest)
@@ -158,6 +159,50 @@ kotlin {
         jsMain.get().dependsOn(webMain)
         wasmJsMain.get().dependsOn(webMain)
 
+    }
+}
+
+// Patch the generated package.json to include yjs BEFORE kotlinNpmInstall runs.
+// npm() in wasmJsMain.dependencies{} does not currently populate the generated
+// package.json in Kotlin 2.x, so we inject it manually here.
+
+tasks.named("wasmJsPackageJson") {
+    val pkgPath = rootProject.layout.buildDirectory.file("wasm/packages/twonote-composeApp/package.json").get().asFile.absolutePath
+    doLast {
+        val pkgFile = File(pkgPath)
+        if (pkgFile.exists()) {
+            val content = pkgFile.readText()
+            if (!content.contains("\"yjs\"")) {
+                val patched = content.replace(
+                    "\"dependencies\": {",
+                    "\"dependencies\": {\n    \"yjs\": \"13.6.27\","
+                )
+                if (patched != content) {
+                    pkgFile.writeText(patched)
+                    println("[patchWasmPackageJson] Injected yjs 13.6.27 into ${pkgFile.path}")
+                }
+            }
+        }
+    }
+}
+
+tasks.named("jsPackageJson") {
+    val pkgPath = rootProject.layout.buildDirectory.file("js/packages/twonote-composeApp/package.json").get().asFile.absolutePath
+    doLast {
+        val pkgFile = File(pkgPath)
+        if (pkgFile.exists()) {
+            val content = pkgFile.readText()
+            if (!content.contains("\"yjs\"")) {
+                val patched = content.replace(
+                    "\"dependencies\": {",
+                    "\"dependencies\": {\n    \"yjs\": \"13.6.27\","
+                )
+                if (patched != content) {
+                    pkgFile.writeText(patched)
+                    println("[patchJsPackageJson] Injected yjs 13.6.27 into ${pkgFile.path}")
+                }
+            }
+        }
     }
 }
 
