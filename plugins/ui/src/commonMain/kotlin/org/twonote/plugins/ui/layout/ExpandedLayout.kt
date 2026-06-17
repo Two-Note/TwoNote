@@ -23,6 +23,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import org.twonote.api.PluginUIFactory
+import org.twonote.api.UIContext
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.ActiveUIComponent
@@ -331,9 +333,57 @@ fun ExpandedLayout(uiManager: UIManager) {
 
             // --- RIGHT SIDEBAR ---
             if (!uiManager.rightSidebarCollapsed) {
-                uiManager.rightSidebar?.let { component ->
+                if (uiManager.rightSidebar != null) {
+                    uiManager.rightSidebar?.let { component ->
+                        ResizableSidebar(
+                            component = component,
+                            side = SidebarSide.RIGHT,
+                            widthDp = uiManager.rightSidebarWidth,
+                            onWidthChange = { delta ->
+                                val newWidth = uiManager.rightSidebarWidth + delta
+                                if (newWidth < SIDEBAR_COLLAPSE_THRESHOLD) {
+                                    uiManager.rightSidebarCollapsed = true
+                                } else {
+                                    uiManager.rightSidebarWidth = newWidth.coerceIn(SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH)
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    // Empty sidebar with ResizableSidebar wrapper (includes handle and border)
                     ResizableSidebar(
-                        component = component,
+                        component = ActiveUIComponent(
+                            id = "placeholder-right-sidebar",
+                            factory = PluginUIFactory {
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                    // Header
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "No content",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
+
+                                    // Divider line
+                                    androidx.compose.material3.Divider(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp),
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+
+                                    // Empty content
+                                    Box(modifier = Modifier.fillMaxSize())
+                                }
+                            },
+                            context = UIContext(emptyMap())
+                        ),
                         side = SidebarSide.RIGHT,
                         widthDp = uiManager.rightSidebarWidth,
                         onWidthChange = { delta ->

@@ -51,19 +51,6 @@ class InfoPlugin : Plugin {
 
         kernel.logI("Registered version capability; opening UI slots")
 
-        kernel.sendRequest<Boolean>(
-            targetNamespace = "org.twonote.ui",
-            action = "open",
-            payload = mapOf(
-                "slot" to CoreUISlots.RIGHT_SIDEBAR,
-                "id" to "twonote-info-tab",
-                "factory" to PluginUIFactory { ctx ->
-                    CompositionLocalProvider(value = LocalAppKernel provides kernel) {
-                        InfoScreen(context = ctx)
-                    }
-                }
-            )
-        )
         kernel.logI("InfoPlugin loaded")
     }
 }
