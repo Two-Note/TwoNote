@@ -9,6 +9,7 @@ import org.twonote.api.extensions.logI
 import org.twonote.api.extensions.logW
 import org.twonote.api.TwoNoteKernel
 import org.twonote.api.models.FileEvent
+import org.twonote.api.models.FileWriteBytesRequest
 import org.twonote.sync.api.WorkspaceFileItem
 import org.twonote.plugins.sync.crypto.SyncCrypto
 
@@ -251,7 +252,7 @@ internal class WorkspaceSyncManager(
         kernel.logI("WorkspaceSyncManager: downloading $path (hash=${serverItem.contentHash?.take(8)}…)")
         val ciphertext = api.downloadWorkspaceFile(serverItem.presignedGetUrl)
         val plaintext  = SyncCrypto.decryptNote(rawKey, ciphertext)
-        kernel.sendRequest<Unit>("org.twonote.io", "workspace.writeBytes", Pair(path, plaintext)).getOrThrow()
+        kernel.sendRequest<Unit>("org.twonote.io", "workspace.writeBytes", FileWriteBytesRequest(path, plaintext)).getOrThrow()
         val downloadedHash = SyncCrypto.sha256Hex(plaintext)
         kernel.logI("WorkspaceSyncManager: wrote $path (${plaintext.size}B) hash=${downloadedHash.take(8)}…")
         kernel.publishEvent("file_changed", FileEvent("write", path, source = "org.twonote.sync"))

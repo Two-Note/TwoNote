@@ -44,9 +44,17 @@ fun EditorToolbarComposable(
         }
     }
 
+    val pluginModeCounts = remember(availableModes.value) {
+        availableModes.value.groupBy { it.pluginId }.mapValues { it.value.size }
+    }
+
     availableModes.value.forEach { entry ->
         val scopedId = "${entry.pluginId}:${entry.mode.id}"
-        val isActive = scopedId == activeModeId
+        val isActive = if ((pluginModeCounts[entry.pluginId] ?: 1) == 1) {
+            scopedId == activeModeId || activeModeId.startsWith("${entry.pluginId}:")
+        } else {
+            scopedId == activeModeId
+        }
         ToolbarButton(
             onClick = { session.activeModeId.value = scopedId },
             iconName = entry.mode.iconName ?: "",

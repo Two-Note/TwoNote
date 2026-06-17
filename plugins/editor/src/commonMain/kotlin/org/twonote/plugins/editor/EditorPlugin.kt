@@ -53,6 +53,9 @@ private class LayerContextImpl(
     override val scrollOffset: StateFlow<Int> = session.scrollOffset.asStateFlow()
     override val viewportHeight: StateFlow<Int> = session.viewportHeight.asStateFlow()
 
+    /** Delegates to [EditorSession.filePath] for the workspace-relative document path. */
+    override val filePath: String get() = session.filePath
+
     override fun requestFocus() {
         focusRequester.requestFocus()
     }
@@ -87,7 +90,9 @@ class EditorPlugin : Plugin {
         version = "1.0.0",
         capabilities = listOf(
             "org.twonote.io.workspace.read",
+            "org.twonote.io.workspace.readBytes",
             "org.twonote.io.workspace.write",
+            "org.twonote.io.workspace.currentRoot",
             "org.twonote.ui.open",
         ),
         dependencies = listOf(

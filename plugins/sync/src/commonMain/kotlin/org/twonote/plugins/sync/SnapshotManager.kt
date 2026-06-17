@@ -3,6 +3,7 @@ package org.twonote.plugins.sync
 import org.twonote.api.TwoNoteKernel
 import org.twonote.api.HostEnv
 import org.twonote.api.extensions.sendRequest
+import org.twonote.api.models.FileWriteBytesRequest
 import org.twonote.api.extensions.logD
 import org.twonote.api.extensions.logE
 import org.twonote.api.extensions.logI
@@ -121,7 +122,7 @@ class SnapshotManager(
         doc.applyUpdate(yrsBinary)
 
         val serialized = TwoNoteSerializer.serialize(doc.toNoteContent())
-        kernel.sendRequest<Unit>("org.twonote.io", "workspace.writeBytes", Pair(path, serialized.encodeToByteArray())).getOrThrow()
+        kernel.sendRequest<Unit>("org.twonote.io", "workspace.writeBytes", FileWriteBytesRequest(path, serialized.encodeToByteArray())).getOrThrow()
         stateStore.saveLastSnapshotSeq(noteId, snapshot.seqUpTo)
         stateStore.saveLastSeq(noteId, snapshot.seqUpTo)
         kernel.logI("bootstrapFromSnapshot: restored snapshot seqUpTo=${snapshot.seqUpTo} to $path")

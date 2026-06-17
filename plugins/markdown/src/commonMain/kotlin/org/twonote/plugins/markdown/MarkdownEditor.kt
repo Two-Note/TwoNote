@@ -1,33 +1,59 @@
 package org.twonote.plugins.markdown
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.compose.LocalPlatformContext
+import coil3.compose.rememberAsyncImagePainter
+import coil3.request.ImageRequest
+import com.mikepenz.markdown.coil3.Coil3ImageTransformerImpl
+import com.mikepenz.markdown.compose.LocalMarkdownComponents
+import com.mikepenz.markdown.compose.MarkdownElement
+import com.mikepenz.markdown.compose.components.MarkdownComponentModel
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownBlockQuote
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeBlock
+import com.mikepenz.markdown.compose.elements.MarkdownHighlightedCodeFence
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.ImageData
+import com.mikepenz.markdown.model.ImageTransformer
+import com.mikepenz.markdown.model.markdownAnnotator
+import com.mikepenz.markdown.model.markdownAnnotatorConfig
+import dev.snipme.highlights.Highlights
+import dev.snipme.highlights.model.SyntaxThemes
+import okio.Path.Companion.toPath
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
+import org.twonote.api.LocalAppKernel
+import org.twonote.api.extensions.sendRequest
+import org.twonote.api.models.FileOperation
+import org.twonote.icons.AppSvgIcon
+import org.twonote.icons.IconSize
 
 /**
  * A single-TextField markdown editor with syntax highlighting via [VisualTransformation].
@@ -119,10 +145,7 @@ class MarkdownHighlightTransformation(
         fontSize = 14.sp,
     )
 
-    /**
-     * Block-level base styles. Applied before inline tokens, so inline
-     * styles (bold, code) override only the properties they specify.
-     */
+    /** Returns the base [SpanStyle] for a block type before inline tokens are applied. */
     private fun blockBaseStyle(type: BlockType): SpanStyle = when (type) {
         BlockType.HEADING1,
         BlockType.HEADING2 -> SpanStyle(fontWeight = FontWeight.Bold)
@@ -191,7 +214,7 @@ class MarkdownHighlightTransformation(
      * For data rows, internal `|` characters are rendered as muted delimiters
      * and cell content is rendered via [appendInlineTokens] for bold/code support.
      */
-    private fun AnnotatedString.Builder.appendTableRowContent(content: String) {
+private fun AnnotatedString.Builder.appendTableRowContent(content: String) {
         if (content.isNotEmpty() && isTableSeparatorRow("|$content")) {
             // Separator row: dashes and alignment markers all muted
             withStyle(mutedPrefixStyle) { append(content) }
@@ -218,4 +241,321 @@ class MarkdownHighlightTransformation(
             appendInlineTokens(content.substring(cellStart, pos))
         }
     }
+}
+
+
+// ---------------------------------------------------------------------------
+// Callout / Alert block
+// ---------------------------------------------------------------------------
+
+private fun calloutIcon(type: String): String = when (type) {
+    "info" -> "info"
+    "todo" -> "todo"
+    "note" -> "note"
+    "warning" -> "warning"
+    "danger", "error" -> "error"
+    "bug" -> "bug"
+    "tip", "hint" -> "tip"
+    "done", "success" -> "check"
+    "question" -> "question"
+    else -> "info"
+}
+
+private val CALLOUT_REGEX = Regex("""^\[!(\w+)\]\s*(.*)""")
+
+private val CALLOUT_COLORS = mapOf(
+    "info" to CalloutPalette(0xFF2563EB),
+    "note" to CalloutPalette(0xFF6B7280),
+    "warning" to CalloutPalette(0xFFD97706),
+    "danger" to CalloutPalette(0xFFDC2626),
+    "error" to CalloutPalette(0xFFDC2626),
+    "tip" to CalloutPalette(0xFF059669),
+    "hint" to CalloutPalette(0xFF059669),
+    "success" to CalloutPalette(0xFF059669),
+    "done" to CalloutPalette(0xFF059669),
+    "question" to CalloutPalette(0xFF7C3AED),
+    "bug" to CalloutPalette(0xFFDC2626),
+    "abstract" to CalloutPalette(0xFF0891B2),
+    "summary" to CalloutPalette(0xFF0891B2),
+    "todo" to CalloutPalette(0xFF2563EB),
+)
+
+private data class CalloutPalette(val accent: Long) {
+    val accentColor: Color get() = Color(accent)
+    val background: Color get() = Color(accent).copy(alpha = 0.08f)
+}
+
+@Composable
+private fun CalloutBlockQuote(model: MarkdownComponentModel) {
+    val content = model.content
+    val node = model.node
+    val typography = model.typography
+    val markdownComponents = LocalMarkdownComponents.current
+
+    val firstPara = node.children.firstOrNull { it.type == MarkdownElementTypes.PARAGRAPH }
+    if (firstPara == null) {
+        MarkdownBlockQuote(content, node, style = typography.quote)
+        return
+    }
+
+    val rawText = content.substring(firstPara.startOffset, firstPara.endOffset)
+    val firstLine = rawText.substringBefore("\n")
+    val calloutMatch = CALLOUT_REGEX.find(firstLine)
+    if (calloutMatch == null) {
+        MarkdownBlockQuote(content, node, style = typography.quote)
+        return
+    }
+
+    val type = calloutMatch.groupValues[1].lowercase()
+    val title = calloutMatch.groupValues[2].trim()
+    val palette = CALLOUT_COLORS[type] ?: CALLOUT_COLORS["note"]!!
+
+    val markerEnd = firstPara.startOffset + calloutMatch.value.length
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(palette.background)
+            .border(1.dp, palette.accentColor.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppSvgIcon(
+                name = calloutIcon(type),
+                size = IconSize.SMALL,
+                tint = palette.accentColor,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = type.uppercase(),
+                style = typography.quote.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    color = palette.accentColor,
+                ),
+            )
+            if (title.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = title,
+                    style = typography.quote.copy(fontWeight = FontWeight.SemiBold),
+                )
+            }
+        }
+
+        if (firstPara.endOffset > markerEnd) {
+            Spacer(Modifier.height(8.dp))
+
+            val bodyStart = if (markerEnd < firstPara.endOffset && content[markerEnd] == '\n') {
+                markerEnd + 1
+            } else {
+                markerEnd
+            }
+
+            val bodyText = content.substring(bodyStart, firstPara.endOffset).trimStart()
+            if (bodyText.isNotEmpty()) {
+                Text(
+                    text = bodyText,
+                    style = typography.quote,
+                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                )
+            }
+        }
+
+        var skippedFirst = false
+        for (child in node.children) {
+            when {
+                child.type == MarkdownElementTypes.BLOCK_QUOTE -> {
+                    MarkdownBlockQuote(content, child, style = typography.quote.copy(color = palette.accentColor))
+                }
+                child.type == MarkdownTokenTypes.EOL -> {}
+                !skippedFirst && child === firstPara -> { skippedFirst = true }
+                else -> {
+                    MarkdownElement(
+                        node = child,
+                        components = markdownComponents,
+                        content = content,
+                        includeSpacer = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolves a workspace-relative path by normalizing [link] against [noteParentDir].
+ *
+ * Uses [okio.Path] to resolve `.` and `..` segments. For `./images/foo.jpg` with
+ * `noteParentDir = "subdir"` the result is `"subdir/images/foo.jpg"`.
+ */
+private fun resolveWorkspaceRelativePath(link: String, noteParentDir: String?): String {
+    val base = if (noteParentDir != null && noteParentDir.isNotEmpty()) {
+        noteParentDir.toPath()
+    } else {
+        "".toPath()
+    }
+    return (base / link).normalized().toString()
+}
+
+/**
+ * Creates an [ImageTransformer] that resolves images through the workspace IO plugin.
+ *
+ * Absolute URLs (http, https, file, content, data) are passed directly to Coil.
+ * Relative paths are resolved against [noteParentDir] via [resolveWorkspaceRelativePath],
+ * then read through the `workspace.readBytes` kernel capability for sandboxed access.
+ */
+@Composable
+private fun rememberImageTransformer(noteParentDir: String?): ImageTransformer {
+    return remember(noteParentDir) {
+        object : ImageTransformer {
+            /**
+             * Loads the image at [link] — absolute URLs go directly to Coil, relative
+             * paths are resolved to workspace-relative paths and fetched via kernel.
+             */
+            @Composable
+            override fun transform(link: String): ImageData {
+                if (link.startsWith("http://") || link.startsWith("https://") ||
+                    link.startsWith("file://") || link.startsWith("content://") ||
+                    link.startsWith("data:")
+                ) {
+                    val painter = rememberAsyncImagePainter(
+                        model = ImageRequest.Builder(LocalPlatformContext.current)
+                            .data(link)
+                            .size(coil3.size.Size.ORIGINAL)
+                            .build(),
+                    )
+                    return ImageData(painter = painter)
+                }
+
+                val kernel = LocalAppKernel.current
+                val imagePath = remember(link) {
+                    resolveWorkspaceRelativePath(link, noteParentDir)
+                }
+                var bytes by remember(imagePath) { mutableStateOf<ByteArray?>(null) }
+
+                LaunchedEffect(imagePath) {
+                    bytes = kernel.sendRequest<ByteArray>(
+                        "org.twonote.io", "workspace.readBytes",
+                        FileOperation(imagePath)
+                    ).getOrNull()
+                }
+
+                val model: Any = bytes ?: imagePath
+                val painter = rememberAsyncImagePainter(
+                    model = ImageRequest.Builder(LocalPlatformContext.current)
+                        .data(model)
+                        .size(coil3.size.Size.ORIGINAL)
+                        .build(),
+                )
+                return ImageData(painter = painter)
+            }
+
+            /** Delegates intrinsic size computation to the Coil3 transformer implementation. */
+            @Composable
+            override fun intrinsicSize(painter: Painter): Size {
+                return Coil3ImageTransformerImpl.intrinsicSize(painter)
+            }
+        }
+    }
+}
+
+/**
+ * Renders markdown content as a styled preview using the multiplatform-markdown-renderer library.
+ *
+ * Local images (relative paths) are resolved against [noteParentDir], the workspace-relative
+ * parent directory of the markdown file, and fetched through the IO plugin's `workspace.readBytes`
+ * capability. Absolute URLs are loaded directly via Coil.
+ *
+ * @param content Raw markdown text to render.
+ * @param modifier Modifier applied to the scrollable content container.
+ * @param isDarkTheme Whether to use the dark syntax highlighting theme.
+ * @param noteParentDir Workspace-relative parent directory of the note, used to resolve image links.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun MarkdownPreview(
+    content: String,
+    modifier: Modifier = Modifier,
+    scrollState: ScrollState = rememberScrollState(),
+    isDarkTheme: Boolean = isSystemInDarkTheme(),
+    noteParentDir: String? = null,
+    onContentHeightChanged: (Int) -> Unit = {},
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    val imageTransformer = rememberImageTransformer(noteParentDir)
+    val highlightsBuilder = remember(isDarkTheme) {
+        Highlights.Builder().theme(SyntaxThemes.atom(darkMode = isDarkTheme))
+    }
+
+    Markdown(
+        content = content,
+        modifier = modifier
+            .verticalScroll(scrollState)
+            .onGloballyPositioned { coordinates ->
+                onContentHeightChanged(coordinates.size.height)
+            }
+            .padding(16.dp),
+        imageTransformer = imageTransformer,
+        annotator = markdownAnnotator(
+            config = markdownAnnotatorConfig(
+                eolAsNewLine = true,
+            ),
+        ),
+        components = markdownComponents(
+            blockQuote = { CalloutBlockQuote(it) },
+            codeBlock = {
+                MarkdownHighlightedCodeBlock(
+                    content = it.content,
+                    node = it.node,
+                    highlightsBuilder = highlightsBuilder,
+                    showHeader = true,
+                )
+            },
+            codeFence = {
+                MarkdownHighlightedCodeFence(
+                    content = it.content,
+                    node = it.node,
+                    highlightsBuilder = highlightsBuilder,
+                    showHeader = true,
+                )
+            },
+        ),
+        colors = markdownColor(
+            text = colorScheme.onSurface,
+            codeBackground = colorScheme.surfaceVariant,
+            inlineCodeBackground = colorScheme.surfaceVariant,
+            dividerColor = colorScheme.outlineVariant,
+            tableBackground = colorScheme.surfaceVariant,
+        ),
+        typography = markdownTypography(
+            h1 = typography.headlineLargeEmphasized,
+            h2 = typography.headlineMedium,
+            h3 = typography.headlineMedium,
+            h4 = typography.titleLarge,
+            h5 = typography.titleMedium,
+            h6 = typography.titleSmall,
+            paragraph = typography.bodyLarge,
+            text = typography.bodyLarge,
+            inlineCode = typography.bodyLarge.copy(
+                fontFamily = FontFamily.Monospace,  // JetBrains Mono
+            ),
+            quote = typography.bodyMedium,
+            list = typography.bodyLarge,
+            textLink = TextLinkStyles(
+                style = SpanStyle(
+                    color = colorScheme.primary,
+                    textDecoration = TextDecoration.Underline,
+                ),
+            ),
+        ),
+    )
 }

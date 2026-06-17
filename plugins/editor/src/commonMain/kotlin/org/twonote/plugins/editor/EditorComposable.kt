@@ -44,8 +44,10 @@ private val layerRenderOrder = listOf(LayerType.BACKGROUND, LayerType.MAIN, Laye
  * prefix (everything before the last `:`) of the session's [EditorSession.activeModeId].
  *
  * A [LayerContext] implementation is created per layer, backed by session state
- * and a per-layer [FocusRequester]. The session lifecycle is owned by
- * [EditorManager]; this composable only cleans up transient local state.
+ * and a per-layer [FocusRequester]. The context exposes [LayerContext.filePath]
+ * directly from [EditorSession.filePath] for resource path resolution. The session
+ * lifecycle is owned by [EditorManager]; this composable only cleans up transient
+ * local state.
  *
  * @param session The editor session providing layers, active mode, and zombie data.
  */
@@ -72,6 +74,7 @@ fun EditorComposable(
         layers.associate { instance ->
             instance.pluginId to object : LayerContext {
                 override val instanceId: String = session.sessionId
+                override val filePath: String get() = session.filePath
                 override val activeModeId: StateFlow<String> = session.activeModeId.asStateFlow()
                 override val isReadOnly: StateFlow<Boolean> = MutableStateFlow(false)
                 override val scrollOffset: StateFlow<Int> = session.scrollOffset.asStateFlow()

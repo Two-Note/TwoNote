@@ -18,6 +18,32 @@ data class FileOperation(val path: String)
 data class FileWriteRequest(val path: String, val content: String)
 
 /**
+ * Parameters for creating or overwriting a file with raw binary content.
+ *
+ * @param path The destination path relative to the scope root.
+ * @param content The raw byte data to persist.
+ */
+data class FileWriteBytesRequest(val path: String, val content: ByteArray) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other == null || this::class != other::class) return false
+
+        other as FileWriteBytesRequest
+
+        if (path != other.path) return false
+        if (!content.contentEquals(other.content)) return false
+
+        return true
+    }
+
+    override fun hashCode(): Int {
+        var result = path.hashCode()
+        result = 31 * result + content.contentHashCode()
+        return result
+    }
+}
+
+/**
  * Parameters for moving or renaming a file within the same storage scope.
  *
  * @param from The current path of the source file.

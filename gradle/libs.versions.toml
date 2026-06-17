@@ -11,10 +11,11 @@ androidx-core = "1.18.0"
 androidx-espresso = "3.7.0"
 androidx-lifecycle = "2.10.0"
 androidx-testExt = "1.3.0"
-coilCompose = "3.4.0"
+coilCompose = "3.5.0-beta01"
 composeHotReload = "1.0.0"
-composeMultiplatform = "1.10.3"
+composeMultiplatform = "1.11.1"
 cryptography = "0.6.0"
+markdownRenderer = "0.41.0"
 kizitonwoseCalendar = "2.10.0"
 junit = "4.13.2"
 kotlin = "2.3.20"
@@ -42,6 +43,7 @@ gobley-uniffi    = "0.3.7"
 kizitonwose-calendar = { module = "com.kizitonwose.calendar:compose-multiplatform", version.ref = "kizitonwoseCalendar" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coilCompose" }
 coil-svg = { module = "io.coil-kt.coil3:coil-svg", version.ref = "coilCompose" }
+coil-network-okhttp = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coilCompose" }
 adaptive = { module = "org.jetbrains.compose.material3.adaptive:adaptive", version.ref = "adaptive" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 kotlin-testJunit = { module = "org.jetbrains.kotlin:kotlin-test-junit", version.ref = "kotlin" }
@@ -79,6 +81,9 @@ ksp-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.re
 okio = { module = "com.squareup.okio:okio", version.ref = "okio" }
 okioFakeFilesystem = { module = "com.squareup.okio:okio-fakefilesystem", version.ref = "okio" }
 cryptography-core = { module = "dev.whyoleg.cryptography:cryptography-core", version.ref = "cryptography" }
+markdown-renderer-m3 = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
+markdown-renderer-coil3 = { module = "com.mikepenz:multiplatform-markdown-renderer-coil3", version.ref = "markdownRenderer" }
+markdown-renderer-code = { module = "com.mikepenz:multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 cryptography-providerOptimal = { module = "dev.whyoleg.cryptography:cryptography-provider-optimal", version.ref = "cryptography" }
 exposed-core            = { module = "org.jetbrains.exposed:exposed-core",            version.ref = "exposed" }
 exposed-dao             = { module = "org.jetbrains.exposed:exposed-dao",             version.ref = "exposed" }

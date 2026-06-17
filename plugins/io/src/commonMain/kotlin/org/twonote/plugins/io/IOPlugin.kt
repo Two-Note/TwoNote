@@ -25,6 +25,7 @@ import org.twonote.api.writeAsync
 import org.twonote.api.deleteAsync
 import org.twonote.api.listAsync
 import org.twonote.api.listRecursiveAsync
+import org.twonote.api.models.FileWriteBytesRequest
 
 @Serializable
 data class WorkspaceConfig(
@@ -175,9 +176,9 @@ class IOPlugin: Plugin {
             }
         }
 
-        kernel.registerCapability<Pair<String, ByteArray>, Unit>("workspace.writeBytes", CapabilityVisibility.PROTECTED) { req ->
-            executeInWorkspace(req.first, "write") { target ->
-                fs.writeAsync(target, req.second)
+        kernel.registerCapability<FileWriteBytesRequest, Unit>("workspace.writeBytes", CapabilityVisibility.PROTECTED) { req ->
+            executeInWorkspace(req.path, "write") { target ->
+                fs.writeAsync(target, req.content)
             }
         }
 
