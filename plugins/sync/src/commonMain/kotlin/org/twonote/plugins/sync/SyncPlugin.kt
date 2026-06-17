@@ -77,10 +77,10 @@ class SyncPlugin : Plugin {
         }
 
         // ── 2. Initialise long-lived objects ──────────────────────────────────
-        stateStore  = StateStore(kernel)
-        noteIndex   = NoteIndex(kernel)
+        stateStore = StateStore(kernel)
+        noteIndex = NoteIndex(kernel)
         authManager = AuthManager(kernel)
-        loginVm     = LoginViewModel(kernel, authManager, stateStore)
+        loginVm = LoginViewModel(kernel, authManager, stateStore)
 
         // initialize() suspends indefinitely listening to the authCallbacks flow;
         // run it in the plugin scope so it outlives any individual popup session.
@@ -93,10 +93,10 @@ class SyncPlugin : Plugin {
                     if (syncEngine == null) {
                         kernel.logI("SyncPlugin: user is logged in, starting SyncEngine")
                         syncEngine = SyncEngine(
-                            kernel      = kernel,
-                            stateStore  = stateStore,
-                            noteIndex   = noteIndex,
-                            deviceId    = "device-web-${kernel.hashCode()}",
+                            kernel = kernel,
+                            stateStore = stateStore,
+                            noteIndex = noteIndex,
+                            deviceId = "device-web-${kernel.hashCode()}",
                             authManager = authManager,
                         ).also { it.start() }
                     }
@@ -151,15 +151,16 @@ class SyncPlugin : Plugin {
                                             "factory" to PluginUIFactory { ctx ->
                                                 CompositionLocalProvider(LocalAppKernel provides kernel) {
                                                     SyncPopup(
-                                                        kernel        = kernel,
-                                                        loginVm       = loginVm,
-                                                        stateStore    = stateStore,
-                                                        noteIndex     = noteIndex,
+                                                        kernel = kernel,
+                                                        loginVm = loginVm,
+                                                        stateStore = stateStore,
+                                                        noteIndex = noteIndex,
                                                         onEngineStart = { store, index, token ->
                                                             // Managed automatically by SyncPlugin scope now.
                                                         },
-                                                        onSyncNow     = { syncEngine?.syncNow() },
-                                                        isSyncing     = syncEngine?.isSyncing?.collectAsState()?.value ?: false,
+                                                        onSyncNow = { syncEngine?.syncNow() },
+                                                        isSyncing = syncEngine?.isSyncing?.collectAsState()?.value
+                                                            ?: false,
                                                         context = ctx,
                                                     )
                                                 }
@@ -174,11 +175,7 @@ class SyncPlugin : Plugin {
                             AppSvgIcon(
                                 name = "account",
                                 size = IconSize.LARGE_DESKTOP,
-                                tint = if (isSignedIn) {
-                                    MaterialTheme.colorScheme.onSurface
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
+                                tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
