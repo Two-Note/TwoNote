@@ -1,6 +1,16 @@
 package org.twonote.plugins.markdown
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -17,9 +27,13 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
+import org.twonote.api.CoreUISlots
+import org.twonote.api.LocalAppKernel
+import org.twonote.api.PluginUIFactory
 import org.twonote.api.TwoNoteKernel
 import org.twonote.api.extensions.onSettingChanged
 import org.twonote.api.extensions.sendRequest
+import org.twonote.api.models.FileEvent
 import org.twonote.api.models.LayerRegistrationResult
 import org.twonote.api.models.LayerType
 import org.twonote.api.plugin.AutoPlugin
@@ -44,9 +58,7 @@ class StringCodecPlugin : Plugin {
         version = "1.0.0",
         capabilities = listOf("org.twonote.editor.registerLayer"),
         dependencies = listOf("org.twonote.editor@^1.0.0"),
-        subscribedEvents = listOf(
-            "org.twonote.ui.setting.changed",
-        )
+        subscribedEvents = listOf("org.twonote.ui.setting.changed", "file_changed")
     )
 
     /** Tracks the current dark-theme setting for preview syntax highlighting. */
@@ -63,6 +75,9 @@ class StringCodecPlugin : Plugin {
             action = "registerLayer",
             payload = mapOf("plugin" to StringMarkdownLayerPlugin()),
         )
+        kernel.subscribe<FileEvent>("file_changed") {
+            TocState.refreshSignal.tryEmit(Unit)
+        }
         kernel.onSettingChanged<Boolean>(
             namespace = "org.twonote.ui",
             key = "darkTheme"
@@ -137,6 +152,41 @@ class MarkdownLayer(
         val noteParentDir = remember(context.filePath) {
             val dir = context.filePath.substringBeforeLast("/", missingDelimiterValue = "")
             if (dir.isEmpty()) null else dir
+        }
+
+        val kernel = LocalAppKernel.current
+
+        // Register TOC panel in the right sidebar on mount
+        LaunchedEffect(context.instanceId) {
+            kernel.sendRequest<Boolean>(
+                targetNamespace = "org.twonote.ui",
+                action = "open",
+                payload = mapOf(
+                    "slot" to CoreUISlots.RIGHT_SIDEBAR,
+                    "id" to "twonote-markdown-toc",
+                    "factory" to PluginUIFactory { TocPanel() }
+                )
+            )
+        }
+
+        // Extract headings once state has loaded (non-empty), then on file changes
+        LaunchedEffect(context.instanceId) {
+            snapshotFlow { state }.first { it.isNotEmpty() }
+            TocState.isMarkdownFileOpen.value = true
+            TocState.headings.value = extractHeadings(state)
+        }
+        LaunchedEffect(context.instanceId) {
+            TocState.refreshSignal.collect {
+                TocState.headings.value = extractHeadings(state)
+            }
+        }
+
+        // Clear headings and mark file as closed when this layer leaves the tree (non-markdown tab becomes active)
+        DisposableEffect(Unit) {
+            onDispose {
+                TocState.headings.value = emptyList()
+                TocState.isMarkdownFileOpen.value = false
+            }
         }
 
         // Internal max of the text box's verticalScroll
@@ -220,4 +270,3 @@ class MarkdownLayer(
         }
     }
 }
-
