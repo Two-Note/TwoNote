@@ -226,4 +226,47 @@ class NoteDocumentSyncTest {
         assertTrue(result.contains("world"),  "Lost A's edit")
         assertTrue(result.contains("there"),  "Lost B's edit")
     }
+
+    @Test fun testPenStrokesDeletionSync() {
+        val docA = NoteDocument()
+        val contentWithStroke = org.twonote.plugins.sync.parser.NoteContent(
+            pluginData = emptyMap(),
+            penData = org.twonote.plugins.sync.parser.PenData(
+                strokes = mapOf("stroke1" to "<trace id=\"stroke1\">10 10 1</trace>"),
+                groups = emptyMap()
+            ),
+            body = "hello",
+            needsIdRewrite = false,
+            hasPen = true
+        )
+        docA.loadFromContent(contentWithStroke)
+        val svA = docA.encodeStateVector()
+
+        val docB = NoteDocument()
+        docB.applyUpdate(docA.encodeUpdate(null))
+        
+        // Verify B has the stroke
+        assertEquals(1, docB.toNoteContent().penData.strokes.size)
+
+        // Device A deletes the stroke
+        val contentEmpty = org.twonote.plugins.sync.parser.NoteContent(
+            pluginData = emptyMap(),
+            penData = org.twonote.plugins.sync.parser.PenData(
+                strokes = emptyMap(),
+                groups = emptyMap()
+            ),
+            body = "hello",
+            needsIdRewrite = false,
+            hasPen = true
+        )
+        docA.loadFromContent(contentEmpty)
+        val deltaA = docA.encodeUpdate(svA)
+
+        // Device B applies Device A's deletion
+        docB.applyUpdate(deltaA)
+
+        // Verify B now has 0 strokes
+        assertEquals(0, docB.toNoteContent().penData.strokes.size)
+        assertTrue(docB.toNoteContent().hasPen)
+    }
 }

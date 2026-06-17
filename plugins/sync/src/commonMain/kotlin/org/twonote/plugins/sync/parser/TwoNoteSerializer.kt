@@ -21,10 +21,10 @@ object TwoNoteSerializer {
 
     fun serialize(content: NoteContent): String {
         val hasPluginData = content.pluginData.isNotEmpty()
-        val hasPenData    = content.penData.strokes.isNotEmpty() || content.penData.groups.isNotEmpty()
+        val hasPen        = content.hasPen
 
         // Plain markdown — no header needed
-        if (!hasPluginData && !hasPenData) return content.body
+        if (!hasPluginData && !hasPen) return content.body
 
         val headerObject = buildJsonObject {
             // Re-emit all non-pen plugin data as-is
@@ -33,7 +33,7 @@ object TwoNoteSerializer {
             }
 
             // Reconstruct the pen plugin entry
-            if (hasPenData) {
+            if (hasPen) {
                 val base64InkMl = InkMlSerializer.serialize(content.penData)
                 putJsonObject(PEN_PLUGIN_ID) {
                     put("plugin", PEN_PLUGIN_ID)

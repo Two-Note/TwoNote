@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import org.twonote.api.models.LayerType
 import org.twonote.api.models.LayerPluginInfo
 
@@ -163,7 +164,7 @@ data class FrontmatterData(
 @Serializable
 data class FrontmatterLayer(
     val plugin: String,
-    val data: Map<String, String>? = null,
+    val data: Map<String, JsonElement>? = null,
 )
 
 /**

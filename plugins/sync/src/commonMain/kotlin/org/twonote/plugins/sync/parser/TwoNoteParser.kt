@@ -82,11 +82,14 @@ object TwoNoteParser {
             }
         }
 
+        val hasPen = headerObject.containsKey(PEN_PLUGIN_ID)
+
         return NoteContent(
             pluginData    = pluginData,
             penData       = penData,
             body          = body,
             needsIdRewrite = needsRewrite,
+            hasPen        = hasPen,
         )
     }
 }

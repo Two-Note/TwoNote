@@ -21,7 +21,20 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.isPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.text.RegexOption
+
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import okio.ByteString.Companion.toByteString
+import okio.ByteString.Companion.decodeBase64
+import com.benasher44.uuid.uuid4
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -37,6 +50,207 @@ import org.twonote.plugins.editor.models.LayerPlugin
 import org.twonote.api.models.LayerRegistrationResult
 import org.twonote.api.models.LayerType
 import org.twonote.plugins.editor.models.ModeDefinition
+
+// ---------------------------------------------------------------------------
+// LZW Compression Utility
+// ---------------------------------------------------------------------------
+
+object Lzw {
+    fun compress(uncompressed: String): ByteArray {
+        val dictionary = mutableMapOf<String, Int>()
+        for (i in 0 until 256) {
+            dictionary[i.toChar().toString()] = i
+        }
+
+        var w = ""
+        val result = mutableListOf<Int>()
+        for (c in uncompressed) {
+            val wc = w + c
+            if (dictionary.containsKey(wc)) {
+                w = wc
+            } else {
+                result.add(dictionary[w]!!)
+                dictionary[wc] = dictionary.size
+                w = c.toString()
+            }
+        }
+
+        if (w.isNotEmpty()) {
+            result.add(dictionary[w]!!)
+        }
+
+        val bytes = ByteArray(result.size * 2)
+        for (i in result.indices) {
+            val code = result[i]
+            bytes[i * 2] = (code shr 8).toByte()
+            bytes[i * 2 + 1] = (code and 0xFF).toByte()
+        }
+        return bytes
+    }
+
+    fun decompress(compressed: ByteArray): String {
+        val dictionary = mutableMapOf<Int, String>()
+        for (i in 0 until 256) {
+            dictionary[i] = i.toChar().toString()
+        }
+
+        val codes = IntArray(compressed.size / 2)
+        for (i in codes.indices) {
+            val high = compressed[i * 2].toInt() and 0xFF
+            val low = compressed[i * 2 + 1].toInt() and 0xFF
+            codes[i] = (high shl 8) or low
+        }
+
+        if (codes.isEmpty()) return ""
+
+        var w = dictionary[codes[0]] ?: ""
+        val result = StringBuilder(w)
+
+        for (i in 1 until codes.size) {
+            val k = codes[i]
+            val entry = when {
+                dictionary.containsKey(k) -> dictionary[k]!!
+                k == dictionary.size -> w + w[0]
+                else -> throw IllegalArgumentException("Bad compressed key: $k")
+            }
+
+            result.append(entry)
+            dictionary[dictionary.size] = w + entry[0]
+            w = entry
+        }
+
+        return result.toString()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Custom InkML Serializer
+// ---------------------------------------------------------------------------
+
+object PenStateInkMLSerializer : KSerializer<PenState> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("PenState", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: PenState) {
+        val xml = StringBuilder()
+        xml.append("<ink xmlns=\"http://www.w3.org/2003/InkML\">\n")
+        xml.append("  <traceFormat>\n")
+        xml.append("    <channel name=\"X\" type=\"decimal\"/>\n")
+        xml.append("    <channel name=\"Y\" type=\"decimal\"/>\n")
+        xml.append("    <channel name=\"F\" type=\"decimal\"/>\n")
+        xml.append("  </traceFormat>\n")
+
+        val colors = value.strokes.map { it.color }.distinct()
+        xml.append("  <context>\n")
+        // Always write a default brush to preserve strokeWidth
+        xml.append("    <brush id=\"brush_default\">\n")
+        xml.append("      <brushProperty name=\"width\" value=\"${value.strokeWidth}\" type=\"decimal\"/>\n")
+        xml.append("    </brush>\n")
+        colors.forEachIndexed { index, color ->
+            val hex = color.toString(16).uppercase().padStart(8, '0')
+            xml.append("    <brush id=\"brush_$index\">\n")
+            xml.append("      <brushProperty name=\"color\" value=\"#$hex\" type=\"color\"/>\n")
+            xml.append("      <brushProperty name=\"width\" value=\"${value.strokeWidth}\" type=\"decimal\"/>\n")
+            xml.append("    </brush>\n")
+        }
+        xml.append("  </context>\n")
+
+        value.strokes.forEach { stroke ->
+            val brushIndex = colors.indexOf(stroke.color)
+            val brushRef = "brush_$brushIndex"
+            val hex = stroke.color.toString(16).uppercase().padStart(8, '0')
+            xml.append("  <trace id=\"${stroke.id}\" brushRef=\"$brushRef\" color=\"#$hex\" width=\"${value.strokeWidth}\">")
+            val pointsStr = stroke.points.joinToString(", ") { p ->
+                "${p.x} ${p.y} ${p.pressure}"
+            }
+            xml.append(pointsStr)
+            xml.append("</trace>\n")
+        }
+        xml.append("</ink>")
+
+        // Encode to Base64 without compression
+        val base64 = xml.toString().encodeToByteArray().toByteString().base64()
+        encoder.encodeString(base64)
+    }
+
+    override fun deserialize(decoder: Decoder): PenState {
+        val base64 = decoder.decodeString()
+        val xmlBytes = base64.decodeBase64()?.toByteArray() ?: byteArrayOf()
+        val xml = xmlBytes.decodeToString()
+
+        val strokes = mutableListOf<PenStroke>()
+        var strokeWidth = 4f
+
+        val brushColors = mutableMapOf<String, Long>()
+        val brushWidths = mutableMapOf<String, Float>()
+
+        val brushRegex = "<brush\\s+id=\"([^\"]+)\">([\\s\\S]*?)</brush>".toRegex()
+        val propertyRegex = "<brushProperty\\s+name=\"([^\"]+)\"\\s+value=\"([^\"]+)\"".toRegex()
+
+        brushRegex.findAll(xml).forEach { matchResult ->
+            val id = matchResult.groupValues[1]
+            val content = matchResult.groupValues[2]
+            propertyRegex.findAll(content).forEach { propMatch ->
+                val name = propMatch.groupValues[1]
+                val value = propMatch.groupValues[2]
+                if (name == "color") {
+                    val cleanColor = value.removePrefix("#")
+                    val colorVal = cleanColor.toLongOrNull(16) ?: 0xFF000000L
+                    brushColors[id] = colorVal
+                } else if (name == "width") {
+                    val w = value.toFloatOrNull() ?: 4f
+                    brushWidths[id] = w
+                    strokeWidth = w
+                }
+            }
+        }
+
+        fun extractAttr(attrs: String, name: String): String? {
+            val pattern = Regex("""(?:^|\s)${Regex.escape(name)}\s*=\s*(?:"([^"]*)"|'([^']*)')""")
+            val match   = pattern.find(attrs) ?: return null
+            return match.groupValues[1].ifEmpty { match.groupValues[2] }
+        }
+
+        val traceRegex = "<trace\\b([^>]*)>([^<]+)</trace>".toRegex()
+        traceRegex.findAll(xml).forEach { matchResult ->
+            val attrs = matchResult.groupValues[1]
+            val coordsStr = matchResult.groupValues[2]
+            val id = extractAttr(attrs, "id") ?: uuid4().toString()
+            
+            val colorAttr = extractAttr(attrs, "color")
+            val widthAttr = extractAttr(attrs, "width")
+            
+            val color = if (colorAttr != null) {
+                val cleanColor = colorAttr.removePrefix("#")
+                cleanColor.toLongOrNull(16) ?: 0xFF000000L
+            } else {
+                val brushRef = extractAttr(attrs, "brushRef")
+                if (brushRef != null) brushColors[brushRef] ?: 0xFF000000L else 0xFF000000L
+            }
+
+            if (widthAttr != null) {
+                widthAttr.toFloatOrNull()?.let { strokeWidth = it }
+            }
+
+            val points = coordsStr.split(",").mapNotNull { ptStr ->
+                val parts = ptStr.trim().split("\\s+".toRegex())
+                if (parts.size >= 2) {
+                    val x = parts[0].toFloatOrNull() ?: 0f
+                    val y = parts[1].toFloatOrNull() ?: 0f
+                    val pressure = if (parts.size >= 3) parts[2].toFloatOrNull() ?: 1.0f else 1.0f
+                    PenPoint(x, y, pressure)
+                } else {
+                    null
+                }
+            }
+            if (points.isNotEmpty()) {
+                strokes.add(PenStroke(color, points, id))
+            }
+        }
+
+        return PenState(strokeWidth = strokeWidth, strokes = strokes)
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Data model
@@ -60,6 +274,7 @@ data class PenPoint(
 data class PenStroke(
     val color: Long,
     val points: List<PenPoint>,
+    val id: String = uuid4().toString(),
 )
 
 /**
@@ -80,7 +295,7 @@ class PenDrawLayerPlugin : LayerPlugin {
     override val localName: String = "pen"
     override val displayName: String = "Pen"
     override val layerType: LayerType = LayerType.OVERLAY
-    override val stateSerializer: KSerializer<*> = PenState.serializer()
+    override val stateSerializer: KSerializer<*> = PenStateInkMLSerializer
 
     override val modes: List<ModeDefinition> = listOf(
         ModeDefinition(id = "draw", displayName = "Draw", iconName = "pen"),
@@ -163,8 +378,8 @@ class PenLayer(
                 val stroke = PenStroke(color = currentColor, points = newPoints)
                 state = state.copy(strokes = state.strokes + stroke)
             },
-            onEraseMoved = { position ->
-                state = state.copy(strokes = eraseStrokeAt(state.strokes, position))
+            onEraseMoved = { position, scaledRadius ->
+                state = state.copy(strokes = eraseStrokeAt(state.strokes, position, scaledRadius))
             },
             modifier = Modifier
                 .fillMaxWidth()
@@ -211,7 +426,7 @@ private fun DrawingCanvas(
     isUiEraser: Boolean,
     enabled: Boolean,
     onStrokeComplete: (List<PenPoint>) -> Unit,
-    onEraseMoved: (Offset) -> Unit,
+    onEraseMoved: (Offset, Float) -> Unit,
     scrollOffset: Int = 0,
     modifier: Modifier = Modifier,
 ) {
@@ -232,27 +447,31 @@ private fun DrawingCanvas(
                                 ?: return@awaitEachGesture
                             change.consume()
 
+                            val canvasWidth = size.width.toFloat()
+                            val scale = if (canvasWidth > 0f) canvasWidth / 1000f else 1f
+
                             val isHardwareEraser =
                                 change.type == PointerType.Eraser ||
-                                (change.type == PointerType.Stylus && pointerEvent.buttons.isPressed(0))
+                                (change.type == PointerType.Stylus &&
+                                    (pointerEvent.buttons.isPressed(0) || pointerEvent.buttons.isSecondaryPressed))
                             isHardwareEraserActive = isHardwareEraser
                             val effectiveEraser = isUiEraser || isHardwareEraser
 
                             if (effectiveEraser) {
                                 eraserPosition = change.position
-                                onEraseMoved(Offset(
-                                    change.position.x,
-                                    change.position.y + offsetY
-                                ))
+                                onEraseMoved(
+                                    Offset(change.position.x / scale, (change.position.y + offsetY) / scale),
+                                    eraserRadius / scale
+                                )
                                 do {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
                                     val ch = event.changes.firstOrNull { it.id == change.id }
                                     if (ch != null && ch.pressed) {
                                         eraserPosition = ch.position
-                                        onEraseMoved(Offset(
-                                            ch.position.x,
-                                            ch.position.y + offsetY
-                                        ))
+                                        onEraseMoved(
+                                            Offset(ch.position.x / scale, (ch.position.y + offsetY) / scale),
+                                            eraserRadius / scale
+                                        )
                                         ch.consume()
                                     }
                                 } while (ch != null && ch.pressed)
@@ -262,8 +481,8 @@ private fun DrawingCanvas(
                             } else {
                                 val pointsList = mutableListOf<PenPoint>()
                                 pointsList.add(PenPoint(
-                                    x = change.position.x,
-                                    y = change.position.y + offsetY,
+                                    x = change.position.x / scale,
+                                    y = (change.position.y + offsetY) / scale,
                                     pressure = change.pressure,
                                 ))
                                 currentPoints = pointsList.toList()
@@ -276,23 +495,23 @@ private fun DrawingCanvas(
                                         val isEraserButton =
                                             ch.type == PointerType.Eraser ||
                                             (ch.type == PointerType.Stylus &&
-                                                event.buttons.isPressed(0))
+                                                (event.buttons.isPressed(0) || event.buttons.isSecondaryPressed))
                                         if (isEraserButton) {
                                             if (!wasPenButtonHeld) {
                                                 pointsList.clear()
                                                 currentPoints = emptyList()
                                             }
                                             eraserPosition = ch.position
-                                            onEraseMoved(Offset(
-                                                ch.position.x,
-                                                ch.position.y + offsetY
-                                            ))
+                                            onEraseMoved(
+                                                Offset(ch.position.x / scale, (ch.position.y + offsetY) / scale),
+                                                eraserRadius / scale
+                                            )
                                             wasPenButtonHeld = true
                                         } else if (wasPenButtonHeld) {
                                             pointsList.clear()
                                             pointsList.add(PenPoint(
-                                                x = ch.position.x,
-                                                y = ch.position.y + offsetY,
+                                                x = ch.position.x / scale,
+                                                y = (ch.position.y + offsetY) / scale,
                                                 pressure = ch.pressure,
                                             ))
                                             currentPoints = pointsList.toList()
@@ -300,8 +519,8 @@ private fun DrawingCanvas(
                                             wasPenButtonHeld = false
                                         } else {
                                             pointsList.add(PenPoint(
-                                                x = ch.position.x,
-                                                y = ch.position.y + offsetY,
+                                                x = ch.position.x / scale,
+                                                y = (ch.position.y + offsetY) / scale,
                                                 pressure = ch.pressure,
                                             ))
                                             currentPoints = pointsList.toList()
@@ -324,39 +543,87 @@ private fun DrawingCanvas(
                 }
             )
     ) {
-        // Render stored strokes — offset Y by -scrollOffset
-        for (stroke in strokes) {
-            if (stroke.points.size < 2) continue
-            for (i in 0 until stroke.points.size - 1) {
-                val p1 = stroke.points[i]
-                val p2 = stroke.points[i + 1]
-                val strokeWidth = baseStrokeWidth * ((p1.pressure + p2.pressure) / 2f)
+        val canvasWidth = size.width
+        val scale = if (canvasWidth > 0f) canvasWidth / 1000f else 1f
+        val renderedStrokeWidth = baseStrokeWidth * scale
 
+        // Helper to draw smoothed/interpolated strokes with pressure sensitivity
+        fun drawSmoothedStroke(points: List<PenPoint>, color: Color, width: Float) {
+            val pointsCount = points.size
+            if (pointsCount < 2) return
+
+            val scaledPoints = points.map { p ->
+                Offset(p.x * scale, p.y * scale - offsetY)
+            }
+
+            if (pointsCount == 2) {
+                val avgPressure = (points[0].pressure + points[1].pressure) / 2f
                 drawLine(
-                    color = Color(stroke.color),
-                    start = Offset(p1.x, p1.y - offsetY),
-                    end = Offset(p2.x, p2.y - offsetY),
-                    strokeWidth = strokeWidth.coerceAtLeast(1f),
+                    color = color,
+                    start = scaledPoints[0],
+                    end = scaledPoints[1],
+                    strokeWidth = (width * avgPressure).coerceAtLeast(1f),
+                    cap = StrokeCap.Round
+                )
+            } else {
+                // First segment: from p0 to midpoint(p0, p1)
+                val p0 = scaledPoints[0]
+                val p1 = scaledPoints[1]
+                val mid0 = Offset((p0.x + p1.x) / 2f, (p0.y + p1.y) / 2f)
+                drawLine(
+                    color = color,
+                    start = p0,
+                    end = mid0,
+                    strokeWidth = (width * points[0].pressure).coerceAtLeast(1f),
+                    cap = StrokeCap.Round
+                )
+
+                // Middle segments: quadratic curves
+                for (i in 1 until pointsCount - 1) {
+                    val prev = scaledPoints[i - 1]
+                    val curr = scaledPoints[i]
+                    val next = scaledPoints[i + 1]
+                    val start = Offset((prev.x + curr.x) / 2f, (prev.y + curr.y) / 2f)
+                    val end = Offset((curr.x + next.x) / 2f, (curr.y + next.y) / 2f)
+
+                    val segmentPath = Path().apply {
+                        moveTo(start.x, start.y)
+                        quadraticTo(curr.x, curr.y, end.x, end.y)
+                    }
+
+                    drawPath(
+                        path = segmentPath,
+                        color = color,
+                        style = Stroke(
+                            width = (width * points[i].pressure).coerceAtLeast(1f),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
+                    )
+                }
+
+                // Last segment: from midpoint(last-1, last) to last
+                val plastMinus1 = scaledPoints[pointsCount - 2]
+                val plast = scaledPoints[pointsCount - 1]
+                val midLast = Offset((plastMinus1.x + plast.x) / 2f, (plastMinus1.y + plast.y) / 2f)
+                drawLine(
+                    color = color,
+                    start = midLast,
+                    end = plast,
+                    strokeWidth = (width * points[pointsCount - 1].pressure).coerceAtLeast(1f),
                     cap = StrokeCap.Round
                 )
             }
         }
 
-        // Render active live-stroke
-        if (currentPoints.size >= 2) {
-            for (i in 0 until currentPoints.size - 1) {
-                val p1 = currentPoints[i]
-                val p2 = currentPoints[i + 1]
-                val strokeWidth = baseStrokeWidth * ((p1.pressure + p2.pressure) / 2f)
+        // Render stored strokes
+        for (stroke in strokes) {
+            drawSmoothedStroke(stroke.points, Color(stroke.color), renderedStrokeWidth)
+        }
 
-                drawLine(
-                    color = Color(strokeColor),
-                    start = Offset(p1.x, p1.y - offsetY),
-                    end = Offset(p2.x, p2.y - offsetY),
-                    strokeWidth = strokeWidth.coerceAtLeast(1f),
-                    cap = StrokeCap.Round
-                )
-            }
+        // Render active live-stroke
+        if (currentPoints.isNotEmpty()) {
+            drawSmoothedStroke(currentPoints, Color(strokeColor), renderedStrokeWidth)
         }
 
         // Render eraser circle at viewport position
@@ -377,21 +644,21 @@ private fun DrawingCanvas(
     }
 }
 
- // ---------------------------------------------------------------------------
- // Erasing
- // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Erasing
+// ---------------------------------------------------------------------------
 
- /**
-  * Removes strokes whose points intersect the eraser circle at [center] within [radius].
-  */
- private fun eraseStrokeAt(
-     strokes: List<PenStroke>,
-     center: Offset,
-     radius: Float = 20f
- ): List<PenStroke> {
-     return strokes.filterNot { stroke ->
-         stroke.points.any { point ->
-             (Offset(point.x, point.y) - center).getDistance() <= radius
-         }
-     }
- }
+/**
+ * Removes strokes whose points intersect the eraser circle at [center] within [radius].
+ */
+private fun eraseStrokeAt(
+    strokes: List<PenStroke>,
+    center: Offset,
+    radius: Float
+): List<PenStroke> {
+    return strokes.filterNot { stroke ->
+        stroke.points.any { point ->
+            (Offset(point.x, point.y) - center).getDistance() <= radius
+        }
+    }
+}

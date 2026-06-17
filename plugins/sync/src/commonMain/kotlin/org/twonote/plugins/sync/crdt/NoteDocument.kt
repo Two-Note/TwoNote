@@ -184,8 +184,19 @@ class NoteDocument(private val ydoc: YDocWrapper = YDocWrapper()) {
         
         // Remove plugin data that is no longer in the file
         for (pluginId in existingPlugin.keys) {
-            if (!content.pluginData.containsKey(pluginId)) {
+            if (pluginId != "org.twonote.pen:pen_active" && !content.pluginData.containsKey(pluginId)) {
                 pluginDataMap.delete(pluginId)
+            }
+        }
+
+        // Store active pen state
+        if (content.hasPen) {
+            if (existingPlugin["org.twonote.pen:pen_active"] != "true") {
+                pluginDataMap.set("org.twonote.pen:pen_active", "true")
+            }
+        } else {
+            if (existingPlugin.containsKey("org.twonote.pen:pen_active")) {
+                pluginDataMap.delete("org.twonote.pen:pen_active")
             }
         }
     }
@@ -205,15 +216,18 @@ class NoteDocument(private val ydoc: YDocWrapper = YDocWrapper()) {
             decodePenGroup(v)
         }
 
-        val pluginData: Map<String, JsonElement> = pluginDataMap.entries().mapValues { (_, v) ->
-            json.parseToJsonElement(v)
-        }
+        val entries = pluginDataMap.entries()
+        val pluginData = entries
+            .filterKeys { it != "org.twonote.pen:pen_active" }
+            .mapValues { (_, v) -> json.parseToJsonElement(v) }
+        val hasPen = entries.containsKey("org.twonote.pen:pen_active")
 
         return NoteContent(
             pluginData     = pluginData,
             penData        = PenData(strokes, groups),
             body           = body,
             needsIdRewrite = false,
+            hasPen         = hasPen,
         )
     }
 
