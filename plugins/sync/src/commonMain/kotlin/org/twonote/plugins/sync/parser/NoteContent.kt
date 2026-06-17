@@ -21,6 +21,7 @@ data class NoteContent(
     val penData: PenData,
     val body: String,
     val needsIdRewrite: Boolean,
+    val hasPen: Boolean = false,
 )
 
 /**

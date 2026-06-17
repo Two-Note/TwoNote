@@ -9,6 +9,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
 import org.twonote.api.CapabilityVisibility
 import org.twonote.api.CoreUISlots
 import org.twonote.api.LocalAppKernel
@@ -249,7 +253,12 @@ class EditorPlugin : Plugin {
                     val content = if (isMainLayer) {
                         document.body
                     } else {
-                        fmLayer.data?.get("content") ?: ""
+                        val element = fmLayer.data?.get("content")
+                        if (element is JsonPrimitive && element.isString) {
+                            element.content
+                        } else {
+                            element?.toString() ?: ""
+                        }
                     }
                     zombieData[actualPluginId] = content
                 }
@@ -281,27 +290,21 @@ class EditorPlugin : Plugin {
                     )
                     val instance = plugin.createInstance(session.sessionId, context)
 
-                    // MAIN layer body from document.body; others from frontmatter data
-                    val rawContent = if (layerType == LayerType.MAIN) {
-                        document.body
-                    } else {
-                        fmLayer.data?.get("content").orEmpty()
-                    }
-                    if (rawContent.isNotEmpty()) {
-                        if (layerType == LayerType.MAIN) {
-                            // Body is raw string content, no JSON decoding needed
-                            instance.restoreStateFromDecoded(rawContent)
-                        } else {
-                            @Suppress("UNCHECKED_CAST")
-                            /* stateSerializer matches the instance's state type T by construction —
-                               the plugin that created this instance also provided the serializer. */
-                            val serializer = plugin.stateSerializer as KSerializer<Any>
-                            try {
-                                val decoded = json.decodeFromString(serializer, rawContent)
-                                instance.restoreStateFromDecoded(decoded)
-                            } catch (_: Exception) {
-                                // Schema mismatch or incompatible format — leave state at default
-                            }
+                    val contentElement = fmLayer.data?.get("content")
+                    if (layerType == LayerType.MAIN) {
+                        if (document.body.isNotEmpty()) {
+                            instance.restoreStateFromDecoded(document.body)
+                        }
+                    } else if (contentElement != null) {
+                        @Suppress("UNCHECKED_CAST")
+                        /* stateSerializer matches the instance's state type T by construction —
+                           the plugin that created this instance also provided the serializer. */
+                        val serializer = plugin.stateSerializer as KSerializer<Any>
+                        try {
+                            val decoded = json.decodeFromJsonElement(serializer, contentElement)
+                            instance.restoreStateFromDecoded(decoded)
+                        } catch (_: Exception) {
+                            // Schema mismatch or incompatible format — leave state at default
                         }
                     }
 

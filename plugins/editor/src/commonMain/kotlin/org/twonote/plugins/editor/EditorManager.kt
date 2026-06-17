@@ -7,6 +7,8 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import okio.Path.Companion.toPath
 import org.twonote.api.TwoNoteKernel
 import org.twonote.api.extensions.sendRequest
@@ -290,7 +292,7 @@ class EditorManager(
             if (pluginId !in fmLayers) {
                 fmLayers[pluginId] = FrontmatterLayer(
                     plugin = pluginId,
-                    data = mapOf("content" to serializedState)
+                    data = mapOf("content" to json.parseToJsonElement(serializedState))
                 )
             }
         }
@@ -338,17 +340,17 @@ class EditorManager(
      * Falls back to [LayerInstance.state.toString] if the plugin cannot be found
      * or serialization fails.
      */
-    private suspend fun serializeLayerState(instance: LayerInstance<*>): String {
+    private suspend fun serializeLayerState(instance: LayerInstance<*>): JsonElement {
         val plugin = layerRegistry.getPluginByPluginId(instance.pluginId)
-            ?: return instance.state.toString()
+            ?: return JsonPrimitive(instance.state.toString())
         return try {
             @Suppress("UNCHECKED_CAST")
             /* stateSerializer was provided by the same LayerPlugin that created
                this instance, so it matches the instance's type parameter T. */
             val serializer = plugin.stateSerializer as KSerializer<Any>
-            json.encodeToString(serializer, instance.state)
+            json.encodeToJsonElement(serializer, instance.state)
         } catch (e: Exception) {
-            instance.state.toString()
+            JsonPrimitive(instance.state.toString())
         }
     }
 
@@ -376,18 +378,21 @@ class EditorManager(
                     instance.restoreStateFromDecoded(document.body)
                 } else {
                     // Background/overlay from frontmatter data
-                    val rawContent = fmMap[instance.pluginId]?.data?.get("content").orEmpty()
-                    if (rawContent.isNotEmpty()) {
-                        val plugin = layerRegistry.getPluginByPluginId(instance.pluginId)
-                        if (plugin != null) {
+                    val contentElement = fmMap[instance.pluginId]?.data?.get("content")
+                    val plugin = layerRegistry.getPluginByPluginId(instance.pluginId)
+                    if (plugin != null) {
+                        if (contentElement != null) {
                             try {
                                 @Suppress("UNCHECKED_CAST")
                                 val serializer = plugin.stateSerializer as KSerializer<Any>
-                                val decoded = json.decodeFromString(serializer, rawContent)
+                                val decoded = json.decodeFromJsonElement(serializer, contentElement)
                                 instance.restoreStateFromDecoded(decoded)
                             } catch (e: Exception) {
                                 // Ignore decode error
                             }
+                        } else {
+                            // Layer is no longer in the file (e.g. all strokes deleted or layer removed)
+                            instance.restoreStateFromDecoded(plugin.defaultState())
                         }
                     }
                 }
