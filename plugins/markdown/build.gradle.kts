@@ -26,11 +26,24 @@ kotlin {
         commonMain.dependencies {
             implementation(project(":shared"))
             implementation(project(":plugins:editor"))
+            implementation(project(":icons"))
+            implementation(project(":components"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.ui)
             implementation(libs.kotlinx.serialization.json)
+            implementation(libs.coil.compose)
+            implementation(libs.okio)
+            implementation(libs.markdown.renderer.m3)
+            implementation(libs.markdown.renderer.coil3)
+            implementation(libs.markdown.renderer.code)
+        }
+        jvmMain.dependencies {
+            implementation(libs.coil.network.okhttp)
+        }
+        androidMain.dependencies {
+            implementation(libs.coil.network.okhttp)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

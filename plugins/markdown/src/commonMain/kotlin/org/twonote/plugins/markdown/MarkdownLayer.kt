@@ -1,33 +1,34 @@
 package org.twonote.plugins.markdown
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import org.twonote.api.TwoNoteKernel
+import org.twonote.api.extensions.onSettingChanged
 import org.twonote.api.extensions.sendRequest
+import org.twonote.api.models.LayerRegistrationResult
+import org.twonote.api.models.LayerType
 import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
+import org.twonote.components.ToolbarButton
 import org.twonote.plugins.editor.models.LayerContext
 import org.twonote.plugins.editor.models.LayerInstance
 import org.twonote.plugins.editor.models.LayerPlugin
-import org.twonote.api.models.LayerRegistrationResult
-import org.twonote.api.models.LayerType
 import org.twonote.plugins.editor.models.ModeDefinition
 
 /**
@@ -43,15 +44,31 @@ class StringCodecPlugin : Plugin {
         version = "1.0.0",
         capabilities = listOf("org.twonote.editor.registerLayer"),
         dependencies = listOf("org.twonote.editor@^1.0.0"),
-        subscribedEvents = emptyList()
+        subscribedEvents = listOf(
+            "org.twonote.ui.setting.changed",
+        )
     )
 
+    /** Tracks the current dark-theme setting for preview syntax highlighting. */
+    var darkTheme by mutableStateOf(true)
+
+    /**
+     * Registers the markdown layer with the editor plugin and subscribes to dark-theme changes.
+     *
+     * On failure, the plugin load is aborted but layer renderers already registered persist.
+     */
     override suspend fun load(kernel: TwoNoteKernel) {
         kernel.sendRequest<LayerRegistrationResult>(
             targetNamespace = "org.twonote.editor",
             action = "registerLayer",
             payload = mapOf("plugin" to StringMarkdownLayerPlugin()),
         )
+        kernel.onSettingChanged<Boolean>(
+            namespace = "org.twonote.ui",
+            key = "darkTheme"
+        ) { value ->
+            darkTheme = value ?: true
+        }
     }
 }
 
@@ -68,10 +85,15 @@ class StringMarkdownLayerPlugin : LayerPlugin {
     override val stateSerializer: KSerializer<*> = serializer<String>()
     override fun defaultState(): Any = ""
     override val modes = listOf(
-        ModeDefinition(id = "edit", displayName = "Edit", iconName = "text")
+        ModeDefinition(id = "edit", displayName = "Edit", iconName = "text"),
     )
+
+    /**
+     * Returns a new [MarkdownLayer] wired to the given [context].
+     * @suppress — called by the editor plugin's layer factory.
+     */
     override fun createInstance(instanceId: String, context: LayerContext): LayerInstance<*> =
-        MarkdownLayer(instanceId, context)
+        MarkdownLayer(context)
 }
 
 /**
@@ -89,7 +111,6 @@ class StringMarkdownLayerPlugin : LayerPlugin {
  *   guard to prevent feedback loops from programmatic [scrollTo] clamps
  */
 class MarkdownLayer(
-    instanceId: String,
     context: LayerContext
 ) : LayerInstance<String>(
     pluginId = "org.twonote.markdown:markdown",
@@ -97,11 +118,26 @@ class MarkdownLayer(
     initialState = "",
     context = context
 ) {
+    /**
+     * Renders the markdown layer — either a raw-text editor or a rendered preview.
+     *
+     * Edit mode shows a monospace [BasicTextField] with syntax highlighting.
+     * Preview mode renders styled markdown via [MarkdownPreview], resolving local
+     * images through the workspace IO plugin.
+     *
+     * Scrolling is synchronized with [context.scrollOffset]: the text box scrolls
+     * internally up to its max, then the entire content box translates via
+     * [graphicsLayer] for the overflow, keeping pen and markdown layers aligned.
+     */
     @Composable
     override fun Render() {
         val scrollOffset by context.scrollOffset.collectAsState()
         val activeModeId by context.activeModeId.collectAsState()
         val scrollState = remember { ScrollState(initial = 0) }
+        val noteParentDir = remember(context.filePath) {
+            val dir = context.filePath.substringBeforeLast("/", missingDelimiterValue = "")
+            if (dir.isEmpty()) null else dir
+        }
 
         // Internal max of the text box's verticalScroll
         val internalMax = scrollState.maxValue.coerceAtLeast(0)
@@ -124,46 +160,64 @@ class MarkdownLayer(
                 }
         }
 
-        // Gesture layer — captures drag gestures for panning, but does not
-        // consume pointer events so taps and text selection reach the editor.
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(
-                    if (activeModeId == "org.twonote.markdown:markdown:edit") {
-                        Modifier.pointerInput(activeModeId) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                do {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    val ch = event.changes.firstOrNull { it.id == down.id }
-                                    if (ch != null && ch.pressed) {
-                                        val delta = ch.positionChange()
-                                        context.updateScrollOffset(
-                                            context.scrollOffset.value - delta.y.toInt()
-                                        )
-                                    }
-                                } while (ch != null && ch.pressed)
-                            }
-                        }
-                    } else {
-                        Modifier
-                    }
-                )
+                .scrollable(
+                    state = rememberScrollableState { delta ->
+                        context.updateScrollOffset(context.scrollOffset.value - delta.roundToInt())
+                        delta
+                    },
+                    orientation = Orientation.Vertical,
+                ),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Content layer — translates when scrollOffset exceeds internal max
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { translationY = -extraTranslation.toFloat() }
+                    .fillMaxHeight()
+                    .width(900.dp)
             ) {
-                MarkdownEditor(
-                    content = state,
-                    onContentChange = { state = it },
-                    onContentHeightChanged = { context.reportContentHeight(it) },
-                    scrollState = scrollState,
-                )
+                // Content layer — translates when scrollOffset exceeds internal max
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationY = -extraTranslation.toFloat() }
+                ) {
+                    if (activeModeId.endsWith(":edit")) {
+                        MarkdownEditor(
+                            content = state,
+                            onContentChange = { state = it },
+                            onContentHeightChanged = { context.reportContentHeight(it) },
+                            scrollState = scrollState,
+                        )
+                    } else {
+                        MarkdownPreview(
+                            content = state,
+                            modifier = Modifier.fillMaxSize(),
+                            scrollState = scrollState,
+                            noteParentDir = noteParentDir,
+                            onContentHeightChanged = { context.reportContentHeight(it) },
+                        )
+                    }
+                }
+
+                // Toggle button — visible when markdown layer is active, toggles edit/preview
+                if (activeModeId.startsWith(pluginId)) {
+                    ToolbarButton(
+                        onClick = {
+                            val targetSuffix = if (activeModeId.endsWith(":edit")) "preview" else "edit"
+                            context.dispatchModeChange("$pluginId:$targetSuffix")
+                        },
+                        modifier = Modifier
+                            .align(alignment = Alignment.TopEnd)
+                            .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(percent = 20)),
+                        iconName = "book",
+                        selected = activeModeId.endsWith(":preview"),
+                    )
+                }
             }
         }
     }
 }
+

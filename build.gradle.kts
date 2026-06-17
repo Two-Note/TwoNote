@@ -71,4 +71,5 @@ dependencies {
     dokka(project(":plugins:settings_ui"))
     dokka(project(":plugins:calendar"))
     dokka(project(":plugins:editor"))
+    dokka(project(":plugins:markdown"))
 }

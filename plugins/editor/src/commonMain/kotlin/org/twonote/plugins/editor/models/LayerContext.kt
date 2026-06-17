@@ -12,6 +12,14 @@ interface LayerContext {
     /** The unique identifier of this editor session instance. */
     val instanceId: String
 
+    /**
+     * Workspace-relative file path of the document being edited (e.g. `"notes/my-file.md"`).
+     *
+     * Used by layer implementations to resolve resource paths relative to the note's
+     * parent directory within the workspace.
+     */
+    val filePath: String
+
     /** The currently active mode ID as a reactive [StateFlow]. */
     val activeModeId: StateFlow<String>
 
