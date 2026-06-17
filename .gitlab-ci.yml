@@ -213,7 +213,7 @@ test:unit:
     name: gcr.io/kaniko-project/executor:debug
     entrypoint: [""]
   tags:
-    - saas-linux-medium-amd64
+    - saas-linux-large-amd64
   variables:
     KANIKO_CACHE: "true"
   before_script:
