@@ -183,12 +183,10 @@ class EditorPlugin : Plugin {
                     "slot" to CoreUISlots.TOOLBAR_TOP,
                     "id" to "editor-toolbar:${filePath}",
                     "factory" to PluginUIFactory { _ ->
-                        CompositionLocalProvider(LocalAppKernel provides kernel) {
-                            EditorToolbarComposable(
-                                session = session,
-                                layerRegistry = layerRegistry,
-                            )
-                        }
+                        EditorToolbarComposable(
+                            session = session,
+                            layerRegistry = layerRegistry,
+                        )
                     },
                     "payload" to mapOf("tabId" to tabId)
                 )
