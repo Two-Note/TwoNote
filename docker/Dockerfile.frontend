@@ -32,7 +32,7 @@ COPY .git ./.git
 # Copy all sub-project build files and source (excluding composeApp/src)
 COPY composeApp/build.gradle.kts composeApp/
 COPY composeApp/webpack.config.d composeApp/webpack.config.d
-COPY composeApp/yjs-bootstrap.js composeApp/
+COPY composeApp/*-bootstrap.js composeApp/
 COPY shared/build.gradle.kts shared/
 COPY shared/src shared/src
 COPY plugins/ plugins/
