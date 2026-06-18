@@ -51,6 +51,7 @@ include(":plugins:settings_ui")
 include(":plugins:editor")
 include(":plugins:markdown")
 include(":plugins:pen")
+include(":plugins:background")
 
 include(":icons")
 include("components")

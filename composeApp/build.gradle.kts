@@ -1,6 +1,8 @@
-﻿import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.targets.js.dsl.ExperimentalDistributionDsl
+import java.io.File
 import java.util.zip.ZipFile
 
 val generatePluginManifest by tasks.registering {
@@ -71,6 +73,7 @@ kotlin {
     jvm()
 
     js {
+        @OptIn(ExperimentalDistributionDsl::class)
         browser {
             webpackTask {
                 output.libraryTarget = "umd"
@@ -84,8 +87,9 @@ kotlin {
         binaries.executable()
     }
 
-    @OptIn(ExperimentalWasmDsl::class)
+    @OptIn(ExperimentalWasmDsl::class, ExperimentalDistributionDsl::class)
     wasmJs {
+        @OptIn(ExperimentalDistributionDsl::class)
         browser {
             commonWebpackConfig {
                 devServer = (devServer ?: org.jetbrains.kotlin.gradle.targets.js.webpack.KotlinWebpackConfig.DevServer()).apply {
@@ -120,6 +124,7 @@ kotlin {
 
             implementation(project(":plugins:markdown"))
             implementation(project(":plugins:pen"))
+            implementation(project(":plugins:background"))
 
             implementation(project(":icons"))
 
@@ -162,47 +167,131 @@ kotlin {
     }
 }
 
-// Patch the generated package.json to include yjs BEFORE kotlinNpmInstall runs.
+// Patch the generated package.json to include yjs and pdfjs-dist BEFORE kotlinNpmInstall runs.
 // npm() in wasmJsMain.dependencies{} does not currently populate the generated
 // package.json in Kotlin 2.x, so we inject it manually here.
+// All path resolution is at CONFIGURATION time. The doLast closures only capture
+// serializable String/File values (NOT project/rootProject/layout references),
+// which is required for Gradle configuration cache compatibility.
 
 tasks.named("wasmJsPackageJson") {
-    val pkgPath = rootProject.layout.buildDirectory.file("wasm/packages/twonote-composeApp/package.json").get().asFile.absolutePath
+    val pkgPath = rootProject.layout.buildDirectory
+        .dir("wasm/packages/twonote-composeApp").get().file("package.json").asFile.absolutePath
     doLast {
         val pkgFile = File(pkgPath)
-        if (pkgFile.exists()) {
-            val content = pkgFile.readText()
-            if (!content.contains("\"yjs\"")) {
-                val patched = content.replace(
-                    "\"dependencies\": {",
-                    "\"dependencies\": {\n    \"yjs\": \"13.6.27\","
-                )
-                if (patched != content) {
-                    pkgFile.writeText(patched)
-                    println("[patchWasmPackageJson] Injected yjs 13.6.27 into ${pkgFile.path}")
-                }
+        if (!pkgFile.exists()) return@doLast
+        val content = pkgFile.readText()
+        val deps = mapOf("yjs" to "13.6.27", "pdfjs-dist" to "3.11.174")
+        var patched = content
+        for ((name, version) in deps) {
+            if (patched.contains("\"$name\"")) continue
+            val replaced = patched.replace(
+                "\"dependencies\": {",
+                "\"dependencies\": {\n    \"$name\": \"$version\","
+            )
+            if (replaced != patched) {
+                println("[patchPkgJson] Injected $name $version into ${pkgFile.path}")
             }
+            patched = replaced
         }
+        if (patched != content) pkgFile.writeText(patched)
     }
 }
 
 tasks.named("jsPackageJson") {
-    val pkgPath = rootProject.layout.buildDirectory.file("js/packages/twonote-composeApp/package.json").get().asFile.absolutePath
+    val pkgPath = rootProject.layout.buildDirectory
+        .dir("js/packages/twonote-composeApp").get().file("package.json").asFile.absolutePath
     doLast {
         val pkgFile = File(pkgPath)
-        if (pkgFile.exists()) {
-            val content = pkgFile.readText()
-            if (!content.contains("\"yjs\"")) {
-                val patched = content.replace(
-                    "\"dependencies\": {",
-                    "\"dependencies\": {\n    \"yjs\": \"13.6.27\","
-                )
-                if (patched != content) {
-                    pkgFile.writeText(patched)
-                    println("[patchJsPackageJson] Injected yjs 13.6.27 into ${pkgFile.path}")
-                }
+        if (!pkgFile.exists()) return@doLast
+        val content = pkgFile.readText()
+        val deps = mapOf("yjs" to "13.6.27", "pdfjs-dist" to "3.11.174")
+        var patched = content
+        for ((name, version) in deps) {
+            if (patched.contains("\"$name\"")) continue
+            val replaced = patched.replace(
+                "\"dependencies\": {",
+                "\"dependencies\": {\n    \"$name\": \"$version\","
+            )
+            if (replaced != patched) {
+                println("[patchPkgJson] Injected $name $version into ${pkgFile.path}")
             }
+            patched = replaced
         }
+        if (patched != content) pkgFile.writeText(patched)
+    }
+}
+
+// Copy pdf.worker.min.js alongside the app so pdf.js can find it.
+tasks.named("wasmJsBrowserDevelopmentWebpack") {
+    val srcPath = rootProject.layout.buildDirectory
+        .dir("wasm/node_modules/pdfjs-dist/build").get().file("pdf.worker.min.js").asFile.absolutePath
+    val outPath = rootProject.layout.buildDirectory
+        .dir("wasm/packages/twonote-composeApp").get().asFile.absolutePath
+    doLast {
+        val src = File(srcPath)
+        if (!src.exists()) return@doLast
+        val outDir = File(outPath); outDir.mkdirs()
+        src.copyTo(File(outDir, "pdf.worker.min.js"), overwrite = true)
+    }
+}
+tasks.named("wasmJsBrowserProductionWebpack") {
+    val srcPath = rootProject.layout.buildDirectory
+        .dir("wasm/node_modules/pdfjs-dist/build").get().file("pdf.worker.min.js").asFile.absolutePath
+    val outPath = rootProject.layout.buildDirectory
+        .dir("wasm/packages/twonote-composeApp").get().asFile.absolutePath
+    doLast {
+        val src = File(srcPath)
+        if (!src.exists()) return@doLast
+        val outDir = File(outPath); outDir.mkdirs()
+        src.copyTo(File(outDir, "pdf.worker.min.js"), overwrite = true)
+    }
+}
+tasks.named("wasmJsBrowserDistribution") {
+    val srcPath = rootProject.layout.buildDirectory
+        .dir("wasm/node_modules/pdfjs-dist/build").get().file("pdf.worker.min.js").asFile.absolutePath
+    val outPath = layout.projectDirectory.dir("build/distributions/wasm").asFile.absolutePath
+    doLast {
+        val src = File(srcPath)
+        if (!src.exists()) return@doLast
+        val outDir = File(outPath); outDir.mkdirs()
+        src.copyTo(File(outDir, "pdf.worker.min.js"), overwrite = true)
+    }
+}
+
+tasks.named("jsBrowserDevelopmentWebpack") {
+    val srcPath = rootProject.layout.buildDirectory
+        .dir("js/node_modules/pdfjs-dist/build").get().file("pdf.worker.min.js").asFile.absolutePath
+    val outPath = rootProject.layout.buildDirectory
+        .dir("js/packages/twonote-composeApp").get().asFile.absolutePath
+    doLast {
+        val src = File(srcPath)
+        if (!src.exists()) return@doLast
+        val outDir = File(outPath); outDir.mkdirs()
+        src.copyTo(File(outDir, "pdf.worker.min.js"), overwrite = true)
+    }
+}
+tasks.named("jsBrowserProductionWebpack") {
+    val srcPath = rootProject.layout.buildDirectory
+        .dir("js/node_modules/pdfjs-dist/build").get().file("pdf.worker.min.js").asFile.absolutePath
+    val outPath = rootProject.layout.buildDirectory
+        .dir("js/packages/twonote-composeApp").get().asFile.absolutePath
+    doLast {
+        val src = File(srcPath)
+        if (!src.exists()) return@doLast
+        val outDir = File(outPath); outDir.mkdirs()
+        src.copyTo(File(outDir, "pdf.worker.min.js"), overwrite = true)
+    }
+}
+tasks.named("jsBrowserDistribution") {
+    val srcPath = rootProject.layout.buildDirectory
+        .dir("js/node_modules/pdfjs-dist/build").get().file("pdf.worker.min.js").asFile.absolutePath
+    val outPath = layout.projectDirectory.dir("build/distributions/js").asFile.absolutePath
+    doLast {
+        val src = File(srcPath)
+        if (!src.exists()) return@doLast
+        val outDir = File(outPath); outDir.mkdirs()
+        src.copyTo(File(outDir, "pdf.worker.min.js"), overwrite = true)
     }
 }
 

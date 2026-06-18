@@ -68,6 +68,13 @@ fun EditorToolbarComposable(
     if (activeEntry != null && activeEntry.instance != null) {
         activeEntry.instance.ContextualToolbarUI()
     }
+
+    // Always render contextual toolbar UI for background layers
+    session.layers.filter { it.layerType == org.twonote.api.models.LayerType.BACKGROUND }.forEach { instance ->
+        key("background-toolbar-${instance.pluginId}") {
+            instance.ContextualToolbarUI()
+        }
+    }
 }
 
 /**

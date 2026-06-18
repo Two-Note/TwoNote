@@ -44,6 +44,17 @@ suspend fun TwoNoteKernel.listFiles(path: String, global: Boolean = false): Resu
 }
 
 /**
+ * Recursively list all file paths (not directories) under [path], relative to the workspace root.
+ *
+ * @param path Directory path relative to the workspace root. Use `"."` for the root.
+ * @return [Result] containing a flat [List] of relative file paths.
+ */
+suspend fun TwoNoteKernel.listFilesRecursive(path: String = "."): Result<List<String>> {
+    return sendRequest<List<String>>("org.twonote.io", "workspace.listRecursive", FileOperation(path))
+}
+
+
+/**
  * Delete a file or directory at the specified path.
  *
  * @param path Target path relative to the scope root.
