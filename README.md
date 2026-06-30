@@ -2,6 +2,10 @@
 
 TwoNote is a Kotlin Multiplatform note-taking application built with a **microkernel architecture**, targeting Android, Web, Desktop (JVM), and Server platforms.
 
+## Documentation
+
+For a comprehensive installation guide, please refer to the [Manual Installation Documentation](https://dhbw-se.gitlab.io/se-tinf24b6/g3-twonote/documentation/installation/manuell/).
+
 ## Architecture
 
 The project follows a **microkernel (plugin-based) architecture** where almost all functionality is implemented as plugins. This design provides:
@@ -107,63 +111,6 @@ Run the web application:
 # Windows
 .\gradlew.bat :composeApp:jsBrowserDevelopmentRun
 ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:assembleDebug
-  ```
-
-### Build and Run Desktop (JVM) Application
-
-To build and run the development version of the desktop app, use the run configuration from the run widget
-in your IDE’s toolbar or run it directly from the terminal:
-
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:run
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:run
-  ```
-
-### Build and Run Server
-
-To build and run the development version of the server, use the run configuration from the run widget
-in your IDE’s toolbar or run it directly from the terminal:
-
-- on macOS/Linux
-  ```shell
-  ./gradlew :server:run
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :server:run
-  ```
-
-### Build and Run Web Application
-
-To build and run the development version of the web app, use the run configuration from the run widget
-in your IDE's toolbar or run it directly from the terminal:
-
-- for the Wasm target (faster, modern browsers):
-    - on macOS/Linux
-      ```shell
-      ./gradlew :composeApp:wasmJsBrowserDevelopmentRun
-      ```
-    - on Windows
-      ```shell
-      .\gradlew.bat :composeApp:wasmJsBrowserDevelopmentRun
-      ```
-- for the JS target (slower, supports older browsers):
-    - on macOS/Linux
-      ```shell
-      ./gradlew :composeApp:jsBrowserDevelopmentRun
-      ```
-    - on Windows
-      ```shell
-      .\gradlew.bat :composeApp:jsBrowserDevelopmentRun
-      ```
-
 ## Technologies
 
 - **[Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)**: Cross-platform development
