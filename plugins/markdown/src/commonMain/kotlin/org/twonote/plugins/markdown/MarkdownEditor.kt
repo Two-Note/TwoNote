@@ -92,11 +92,11 @@ fun MarkdownEditor(
             value = content,
             onValueChange = onContentChange,
             visualTransformation = transformation,
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            cursorBrush = SolidColor(Color.Black),
             textStyle = TextStyle(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 16.sp,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = Color.Black,
             ),
             onTextLayout = { result ->
                 onContentHeightChanged(result.size.height)
@@ -530,7 +530,7 @@ fun MarkdownPreview(
             },
         ),
         colors = markdownColor(
-            text = colorScheme.onSurface,
+            text = Color.Black,
             codeBackground = colorScheme.surfaceVariant,
             inlineCodeBackground = colorScheme.surfaceVariant,
             dividerColor = colorScheme.outlineVariant,

@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -254,6 +255,7 @@ class MarkdownLayer(
 
                 // Toggle button — visible when markdown layer is active, toggles edit/preview
                 if (activeModeId.startsWith(pluginId)) {
+                    val isEditMode = activeModeId.endsWith(":edit")
                     ToolbarButton(
                         onClick = {
                             val targetSuffix = if (activeModeId.endsWith(":edit")) "preview" else "edit"
@@ -264,6 +266,7 @@ class MarkdownLayer(
                             .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(percent = 20)),
                         iconName = "book",
                         selected = activeModeId.endsWith(":preview"),
+                        iconTint = if (isEditMode) Color.Black else null,
                     )
                 }
             }
