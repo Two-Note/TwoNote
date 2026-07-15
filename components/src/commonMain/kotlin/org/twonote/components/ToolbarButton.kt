@@ -39,6 +39,7 @@ import org.twonote.icons.IconSize
  * @param tooltip Optional text shown in a popup on the right on hover.
  * @param iconName SVG file name (without extension) rendered via [AppSvgIcon] with desktop size and `onSurface` tint.
  * @param selected When `true`, uses `primaryContainer` as the background.
+ * @param iconTint Optional color override for the icon tint. Defaults to `onSurface`.
  */
 @Composable
 fun ToolbarButton(
@@ -47,6 +48,7 @@ fun ToolbarButton(
     tooltip: String? = null,
     iconName: String,
     selected: Boolean = false,
+    iconTint: Color? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -81,7 +83,7 @@ fun ToolbarButton(
                 AppSvgIcon(
                     name = iconName,
                     size = IconSize.LARGE_DESKTOP,
-                    tint = MaterialTheme.colorScheme.onSurface
+                    tint = iconTint ?: MaterialTheme.colorScheme.onSurface
                 )
             }
 
