@@ -56,3 +56,4 @@ target/
 .devenv
 .devenv.*
 .pre-commit-config.yaml
+result-*.tar.gz

@@ -1,0 +1,79 @@
+name: Release Containers
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=4"
+
+jobs:
+  package-server:
+    name: Build & Push Server OCI (Nix)
+    runs-on: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build server installDist
+        run: devenv shell -- ./gradlew :server:installDist --no-daemon -x test
+
+      - name: Build Server OCI image with Nix
+        run: |
+          SHORT_SHA="${GITHUB_SHA::8}"
+          nix-build nix/oci.nix -A server \
+            --arg distPath ./server/build/install/server \
+            --argstr tag "$SHORT_SHA" \
+            -o result-server.tar.gz
+
+      - name: Push Server OCI image to Codeberg Registry
+        env:
+          PACKAGES_USER: ${{ secrets.PACKAGES_USER }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::8}"
+          devenv shell -- bash -c '
+            set -euo pipefail
+            echo "$PACKAGES_TOKEN" | skopeo login codeberg.org -u "$PACKAGES_USER" --password-stdin
+            skopeo copy docker-archive:result-server.tar.gz "docker://codeberg.org/twonote/twonote/server:'"$SHORT_SHA"'"
+            skopeo copy docker-archive:result-server.tar.gz "docker://codeberg.org/twonote/twonote/server:latest"
+          '
+
+  package-frontend:
+    name: Build & Push Frontend OCI (Nix)
+    runs-on: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build wasmJsBrowserDistribution
+        run: devenv shell -- ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon -x test
+
+      - name: Build Frontend OCI image with Nix
+        run: |
+          SHORT_SHA="${GITHUB_SHA::8}"
+          nix-build nix/oci.nix -A frontend \
+            --arg distPath ./composeApp/build/distributions/wasm \
+            --argstr tag "$SHORT_SHA" \
+            -o result-frontend.tar.gz
+
+      - name: Push Frontend OCI image to Codeberg Registry
+        env:
+          PACKAGES_USER: ${{ secrets.PACKAGES_USER }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA::8}"
+          devenv shell -- bash -c '
+            set -euo pipefail
+            echo "$PACKAGES_TOKEN" | skopeo login codeberg.org -u "$PACKAGES_USER" --password-stdin
+            skopeo copy docker-archive:result-frontend.tar.gz "docker://codeberg.org/twonote/twonote/frontend:'"$SHORT_SHA"'"
+            skopeo copy docker-archive:result-frontend.tar.gz "docker://codeberg.org/twonote/twonote/frontend:latest"
+          '

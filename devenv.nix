@@ -32,8 +32,12 @@
     curl
     unzip
     nodejs
-    docker
-    docker-compose
+    podman
+    podman-compose
+    dpkg
+    fakeroot
+    binutils
+    skopeo
   ];
 
   # Environment variables
@@ -95,6 +99,35 @@
       build-web-wasm
       build-android
       echo "🎉 All platform builds completed successfully!"
+    '';
+
+    # ─── OCI Container Images (Nix) ──────────────────────────────────────────
+    build-oci-server.exec = ''
+      set -euo pipefail
+      echo "📦 Building Server OCI image..."
+      ./gradlew :server:installDist --no-daemon -x test
+      nix-build nix/oci.nix -A server \
+        --arg distPath ./server/build/install/server \
+        --argstr tag "''${1:-dev}" \
+        -o result-server.tar.gz
+      echo "✅ Server OCI image built: result-server.tar.gz"
+    '';
+
+    build-oci-frontend.exec = ''
+      set -euo pipefail
+      echo "📦 Building Frontend OCI image..."
+      ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon -x test
+      nix-build nix/oci.nix -A frontend \
+        --arg distPath ./composeApp/build/distributions/wasm \
+        --argstr tag "''${1:-dev}" \
+        -o result-frontend.tar.gz
+      echo "✅ Frontend OCI image built: result-frontend.tar.gz"
+    '';
+
+    build-oci.exec = ''
+      set -euo pipefail
+      build-oci-server "$@"
+      build-oci-frontend "$@"
     '';
 
     # ─── Running Applications Locally ────────────────────────────────────────
@@ -216,17 +249,17 @@
       fi
     '';
 
-    # ─── Docker Dev Services ─────────────────────────────────────────────────
+    # ─── Podman Dev Services ─────────────────────────────────────────────────
     services-up.exec = ''
       set -euo pipefail
-      echo "🐳 Starting local Docker development services (Postgres, Garage S3, etc.)..."
-      docker compose -f docker/compose.yml up -d
+      echo "🦭 Starting local dev services (Postgres, Garage S3, etc.)..."
+      podman compose -f docker/compose.yml up -d
     '';
 
     services-down.exec = ''
       set -euo pipefail
-      echo "🛑 Stopping local Docker development services..."
-      docker compose -f docker/compose.yml down
+      echo "🛑 Stopping local dev services..."
+      podman compose -f docker/compose.yml down
     '';
   };
 
@@ -310,8 +343,11 @@
     echo "   build-server   - Build backend server JAR"
     echo "   build-web-js   - Build production Web JS bundle"
     echo "   build-web-wasm - Build production Web Wasm bundle"
-    echo "   build-android  - Assemble debug Android APK"
-    echo "   build-all      - Build all platform targets sequentially"
+    echo "   build-android       - Assemble debug Android APK"
+    echo "   build-all           - Build all platform targets sequentially"
+    echo "   build-oci-server    - Build server OCI container tarball (Nix)"
+    echo "   build-oci-frontend  - Build frontend OCI container tarball (Nix)"
+    echo "   build-oci           - Build both server and frontend OCI tarballs"
     echo "   test-unit      - Run Kotlin multiplatform unit tests (jvmTest)"
     echo "   test-rust      - Run Rust CRDT unit tests"
     echo "   test-all       - Run both Kotlin and Rust test suites"
@@ -323,7 +359,7 @@
     echo "   run-web-wasm   - Run Web Wasm in dev mode with live reload"
     echo "   run-web-js     - Run Web JS in dev mode with live reload"
     echo "   run-android    - Install Android app and reverse nginx port 8090"
-    echo "   services-up    - Start Docker dev services (compose.yml)"
-    echo "   services-down  - Stop Docker dev services"
+    echo "   services-up         - Start Podman dev services (compose.yml)"
+    echo "   services-down       - Stop Podman dev services"
   '';
 }
