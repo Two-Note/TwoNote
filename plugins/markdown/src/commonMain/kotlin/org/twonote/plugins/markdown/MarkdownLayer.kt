@@ -97,6 +97,7 @@ class StringCodecPlugin : Plugin {
 class StringMarkdownLayerPlugin : LayerPlugin {
     override val localName = "markdown"
     override val displayName = "Markdown"
+    override val localizedDisplayName = localized(I18nKeys.pluginName)
     override val layerType = LayerType.MAIN
     override val stateSerializer: KSerializer<*> = serializer<String>()
     override fun defaultState(): Any = ""
@@ -256,6 +257,8 @@ class MarkdownLayer(
                 // Toggle button — visible when markdown layer is active, toggles edit/preview
                 if (activeModeId.startsWith(pluginId)) {
                     val isEditMode = activeModeId.endsWith(":edit")
+                    val translations = rememberPluginTranslations()
+                    val toggleTooltip = if (isEditMode) translations[I18nKeys.preview] else translations[I18nKeys.edit]
                     ToolbarButton(
                         onClick = {
                             val targetSuffix = if (activeModeId.endsWith(":edit")) "preview" else "edit"
@@ -265,6 +268,7 @@ class MarkdownLayer(
                             .align(alignment = Alignment.TopEnd)
                             .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(percent = 20)),
                         iconName = "book",
+                        tooltip = toggleTooltip,
                         selected = activeModeId.endsWith(":preview"),
                         iconTint = if (isEditMode) Color.Black else null,
                     )

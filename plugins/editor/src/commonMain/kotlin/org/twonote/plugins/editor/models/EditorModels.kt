@@ -10,6 +10,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
+import org.twonote.api.i18n.LocalizedString
 import org.twonote.api.models.LayerType
 import org.twonote.api.models.LayerPluginInfo
 
@@ -30,6 +31,7 @@ import org.twonote.api.models.LayerPluginInfo
 interface LayerPlugin {
     val localName: String
     val displayName: String
+    val localizedDisplayName: LocalizedString? get() = null
     val layerType: LayerType
     val stateSerializer: KSerializer<*>
     val modes: List<ModeDefinition>

@@ -1,0 +1,20 @@
+{
+    "__locale__": "Deutsch",
+    "pluginName": "Hintergrund",
+    "defaultPattern": "Standardmuster",
+    "defaultPatternDescription": "Standard-Hintergrundmuster für neue Notizen",
+    "defaultSpacing": "Standardabstand (dp)",
+    "defaultSpacingDescription": "Standardabstand für neue Notizen",
+    "defaultLineColor": "Standard-Linienfarbe",
+    "defaultLineColorDescription": "Standard-Linienfarbe für neue Notizen",
+    "backgroundPattern": "Hintergrundmuster",
+    "patternNone": "Keins",
+    "patternLines": "Linien",
+    "patternGrid": "Gitter",
+    "patternPdf": "PDF",
+    "selectPdfBackground": "PDF-Hintergrund auswählen",
+    "noPdfFilesFound": "Keine PDF-Dateien im Workspace gefunden.",
+    "pdfFile": "PDF-Datei",
+    "gridSpacing": "Gitterabstand ({0} dp)",
+    "lineColor": "Linienfarbe"
+}

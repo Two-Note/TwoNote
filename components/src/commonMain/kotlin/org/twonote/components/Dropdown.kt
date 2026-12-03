@@ -46,6 +46,7 @@ import org.twonote.icons.IconSize
  * @param modifier Applied to the root Box container (default: 225.dp width)
  * @param selectedItem Currently selected item, or `null` if none selected
  * @param trailingIcon Optional custom icon composable receiving expanded state; defaults to folder icons
+ * @param itemLabel Optional formatter mapping each item value to its displayed label
  */
 @Composable
 fun TwoNoteDropdown(
@@ -55,6 +56,7 @@ fun TwoNoteDropdown(
     modifier: Modifier = Modifier.width(225.dp),
     selectedItem: String? = null,
     trailingIcon: @Composable ((Boolean) -> Unit)? = null,
+    itemLabel: (String) -> String = { it },
 ) {
     var expanded by remember { mutableStateOf(false) }
     var triggerHeight by remember { mutableStateOf(0) }
@@ -62,7 +64,7 @@ fun TwoNoteDropdown(
 
     Box(modifier = modifier) {
         OutlinedTextField(
-            value = selectedItem ?: "",
+            value = selectedItem?.let(itemLabel) ?: "",
             onValueChange = {},
             readOnly = true,
             label = { Text(title) },
@@ -122,7 +124,7 @@ fun TwoNoteDropdown(
                         ) {
                             items.forEach { item ->
                                 DropdownMenuItem(
-                                    text = { Text(item) },
+                                    text = { Text(itemLabel(item)) },
                                     onClick = {
                                         onItemSelected(item)
                                         expanded = false

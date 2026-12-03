@@ -2,6 +2,7 @@ package org.twonote.kernel
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
+import okio.Path.Companion.toPath
 import org.twonote.api.*
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
@@ -211,5 +212,61 @@ class PluginManagerTest {
             registeredMeta.capabilities.contains("malicious.cap"),
             "Kernel should use a defensive copy of the metadata"
         )
+    }
+
+    @Test
+    fun `set_locale updates locale flow and file system`() = runTest {
+        val fakeFs = okio.fakefilesystem.FakeFileSystem()
+        val fakeHostEnv = object : HostEnvironment {
+            override val rootDir = "/mock_app".toPath()
+        }
+        fakeHostEnv.ensureDirectoriesExist(fakeFs)
+
+        val kernel = CoreTwoNoteKernel(logger = ConsoleLogger())
+        val pm = PluginManager(kernel, fs = fakeFs, hostEnv = fakeHostEnv)
+
+        pm.start(emptyList())
+
+        val context = RequestContext("org.twonote.test")
+        kernel.dispatchRequest<Unit>(
+            targetNamespace = "org.twonote.system",
+            action = "set_locale",
+            context = context,
+            payload = "de",
+            expectedResultType = Unit::class
+        )
+
+        assertEquals("de", kernel.localeFlow.value)
+        val readLocale = fakeFs.readAsync(fakeHostEnv.globalDir / "locale").decodeToString()
+        assertEquals("de", readLocale)
+
+        val retrieved = kernel.dispatchRequest<String>(
+            targetNamespace = "org.twonote.system",
+            action = "get_locale",
+            context = context,
+            payload = Unit,
+            expectedResultType = String::class
+        )
+        assertEquals("de", retrieved)
+    }
+
+    @Test
+    fun `start restores saved locale from file system and persists default when absent`() = runTest {
+        val fakeFs = okio.fakefilesystem.FakeFileSystem()
+        val fakeHostEnv = object : HostEnvironment {
+            override val rootDir = "/mock_app".toPath()
+        }
+        fakeHostEnv.ensureDirectoriesExist(fakeFs)
+
+        // When no locale file exists, start writes the initial locale
+        val initialKernel = CoreTwoNoteKernel(logger = ConsoleLogger())
+        PluginManager(initialKernel, fs = fakeFs, hostEnv = fakeHostEnv).start(emptyList())
+        assertTrue(fakeFs.existsAsync(fakeHostEnv.globalDir / "locale"))
+
+        // When a locale file exists, start restores it into localeFlow
+        fakeFs.writeAsync(fakeHostEnv.globalDir / "locale", "de\n".encodeToByteArray())
+        val restoredKernel = CoreTwoNoteKernel(logger = ConsoleLogger())
+        PluginManager(restoredKernel, fs = fakeFs, hostEnv = fakeHostEnv).start(emptyList())
+        assertEquals("de", restoredKernel.localeFlow.value)
     }
 }

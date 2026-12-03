@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.UIManager
+import org.twonote.plugins.ui.I18nKeys
+import org.twonote.plugins.ui.rememberPluginTranslations
 
 /**
  * Portrait phone layout with two sub-states:
@@ -33,6 +35,7 @@ import org.twonote.plugins.ui.UIManager
 @Composable
 fun CompactLayout(uiManager: UIManager) {
     val activeTab = uiManager.getActiveCenterTab()
+    val translations = rememberPluginTranslations()
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -41,9 +44,9 @@ fun CompactLayout(uiManager: UIManager) {
                 title = {
                     Text(
                         text = if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed)
-                            uiManager.activeFileName ?: "Untitled"
+                            activeTab?.resolveTitle() ?: uiManager.activeFileName ?: translations[I18nKeys.untitled]
                         else
-                            "Workspace",
+                            translations[I18nKeys.workspace],
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -109,7 +112,7 @@ fun CompactLayout(uiManager: UIManager) {
                 } else {
                     Box(modifier = Modifier.fillMaxSize()) {
                         Text(
-                            text = "No open files",
+                            text = translations[I18nKeys.noOpenFiles],
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.align(Alignment.Center),

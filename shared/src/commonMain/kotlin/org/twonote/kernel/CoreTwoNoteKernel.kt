@@ -2,6 +2,9 @@ package org.twonote.kernel
 
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.twonote.api.*
@@ -21,6 +24,22 @@ class CoreTwoNoteKernel(
     val kernelScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     val logger: ILogger
 ) : TwoNoteKernel {
+    private val _locale = MutableStateFlow(
+        try {
+            org.twonote.api.i18n.I18nJsonLoader.normalizeLocaleTag(
+                org.twonote.api.i18n.getPlatformLocaleTag()
+            ).substringBefore('-')
+        } catch (_: Throwable) {
+            "en"
+        }
+    )
+    override val localeFlow: StateFlow<String> = _locale.asStateFlow()
+
+    /** Updates the active locale. Called by the `org.twonote.system.set_locale` capability. */
+    fun setLocale(localeTag: String) {
+        _locale.value = localeTag
+        publishEvent("org.twonote.system.locale_changed", localeTag)
+    }
     init {
         logger.i("Kernel initialized", context = "org.twonote.kernel")
     }

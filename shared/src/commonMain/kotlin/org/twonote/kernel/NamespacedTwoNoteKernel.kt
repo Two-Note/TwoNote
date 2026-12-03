@@ -1,6 +1,7 @@
 package org.twonote.kernel
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.twonote.api.*
 import org.twonote.api.plugin.PluginMeta
@@ -28,6 +29,7 @@ class NamespacedTwoNoteKernel(
     private val rootKernel: CoreTwoNoteKernel,
     val metadata: PluginMeta
 ) : TwoNoteKernel {
+    override val localeFlow: StateFlow<String> get() = rootKernel.localeFlow
     /** Tracks subscriptions created by this specific plugin for automatic cleanup. */
     private val activeSubscriptions = MutableStateFlow(emptyList<Subscription>())
 

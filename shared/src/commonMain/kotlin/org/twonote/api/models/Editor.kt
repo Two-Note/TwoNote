@@ -1,5 +1,7 @@
 package org.twonote.api.models
 
+import org.twonote.api.i18n.LocalizedString
+
 /**
  * Request payload for opening a file in the editor.
  *
@@ -56,12 +58,14 @@ enum class LayerType {
  * @property namespace The kernel-verified namespace of the registering plugin.
  * @property layerType Which layer slot this plugin occupies.
  * @property displayName Human-readable name for display purposes.
+ * @property localizedDisplayName Optional localized display name resolved at render time.
  */
 data class LayerPluginInfo(
     val pluginId: String,
     val namespace: String,
     val layerType: LayerType,
     val displayName: String,
+    val localizedDisplayName: LocalizedString? = null,
 )
 
 /**

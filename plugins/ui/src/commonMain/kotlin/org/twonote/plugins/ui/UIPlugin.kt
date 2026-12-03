@@ -14,8 +14,13 @@ import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.plugins.ui.theme.AppTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.twonote.api.i18n.I18nConfig
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+
 
 /**
  * Core UI management plugin providing TwoNote's adaptive multi-pane layout system.
@@ -33,7 +38,11 @@ class UIPlugin : Plugin {
         description = "Provides the multi-pane window layout",
         namespace = "org.twonote.ui",
         version = "1.0.0",
-        capabilities = listOf("org.twonote.system.claim_root", "org.twonote.settings.get"),
+        capabilities = listOf(
+            "org.twonote.system.claim_root",
+            "org.twonote.system.set_locale",
+            "org.twonote.settings.get",
+        ),
         dependencies = listOf("org.twonote.settings@^1.0.0"),
         publishedEvents = listOf("org.twonote.ui.ready"),
         subscribedEvents = listOf("org.twonote.ui.setting.changed"),
@@ -228,6 +237,7 @@ class UIPlugin : Plugin {
         kernel.registerSettingSchema(
             SettingsSchema(
                 pluginNamespace = "org.twonote.ui",
+                localizedPluginName = localized(I18nKeys.interfaceName),
                 entries = listOf(
                     SchemaEntry(
                         key = "darkTheme",
@@ -235,7 +245,9 @@ class UIPlugin : Plugin {
                         type = SettingType.BOOLEAN,
                         description = "Toggle between dark and light mode",
                         uiHint = UIHint.TOGGLE,
-                        defaultValue = null  // null = follow system preference
+                        defaultValue = null,  // null = follow system preference
+                        localizedDisplayName = localized(I18nKeys.darkMode),
+                        localizedDescription = localized(I18nKeys.darkModeDescription),
                     ),
                     SchemaEntry(
                         key = "colorTheme",
@@ -245,10 +257,39 @@ class UIPlugin : Plugin {
                         uiHint = UIHint.DROPDOWN,
                         defaultValue = AppTheme.DHBW,
                         options = listOf(AppTheme.DHBW.toString(), AppTheme.FOREST.toString()),
+                        localizedDisplayName = localized(I18nKeys.colorTheme),
+                        localizedDescription = localized(I18nKeys.colorThemeDescription),
+                    ),
+                    SchemaEntry(
+                        key = "language",
+                        displayName = "Language",
+                        type = SettingType.ENUM,
+                        description = "Switch display language",
+                        uiHint = UIHint.DROPDOWN,
+                        defaultValue = kernel.localeFlow.value,
+                        options = I18nConfig.supportedLanguages,
+                        localizedDisplayName = localized(I18nKeys.language),
+                        localizedDescription = localized(I18nKeys.languageDescription),
                     )
                 )
             )
         )
+
+        // Subscribe to setting changes to react to language changes
+        kernel.onSettingChanged<String>(
+            namespace = "org.twonote.ui",
+            key = "language"
+        ) { newLang ->
+            if (!newLang.isNullOrBlank()) {
+                CoroutineScope(Dispatchers.Default).launch {
+                    kernel.sendRequest<Unit>(
+                        targetNamespace = "org.twonote.system",
+                        action = "set_locale",
+                        payload = newLang
+                    )
+                }
+            }
+        }
 
         // Subscribe to setting changes to react to dark theme changes
         kernel.onSettingChanged<Boolean>(

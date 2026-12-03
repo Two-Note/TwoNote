@@ -48,6 +48,7 @@ internal fun VaultSetupScreen(
 ) {
     val state           = viewModel.state.value
     val scope           = rememberCoroutineScope()
+    val translations    = rememberPluginTranslations()
     @Suppress("DEPRECATION")
     val clipboardManager = LocalClipboardManager.current
 
@@ -55,8 +56,14 @@ internal fun VaultSetupScreen(
     // (required by ActivityResultRegistry on Android).
     var savedConfirmed   by remember { mutableStateOf(false) }
     var saveFileFeedback by remember { mutableStateOf<String?>(null) }
+    var saveFileError    by remember { mutableStateOf(false) }
     val saveFileLauncher = rememberSaveFileLauncher { saved ->
-        saveFileFeedback = if (saved) "Saved to file" else "Save failed — copy the key instead"
+        saveFileError = !saved
+        saveFileFeedback = if (saved) {
+            translations[I18nKeys.savedToFile]
+        } else {
+            translations[I18nKeys.saveFailedCopyInstead]
+        }
         if (saved) savedConfirmed = true
     }
 
@@ -73,7 +80,7 @@ internal fun VaultSetupScreen(
                 .widthIn(max = 460.dp),
         ) {
             Text(
-                text  = "Set up end-to-end encryption",
+                text  = translations[I18nKeys.setupEncryption],
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -81,7 +88,7 @@ internal fun VaultSetupScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text  = "Your notes are encrypted before leaving this device. Choose a strong passphrase and save the recovery key — it is the only way to regain access if you forget your passphrase.",
+                text  = translations[I18nKeys.vaultSetupDescription],
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -102,7 +109,7 @@ internal fun VaultSetupScreen(
                     OutlinedTextField(
                         value         = passphrase,
                         onValueChange = { passphrase = it },
-                        label         = { Text("Vault passphrase") },
+                        label         = { Text(translations[I18nKeys.vaultPassphrase]) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
@@ -114,14 +121,14 @@ internal fun VaultSetupScreen(
                     OutlinedTextField(
                         value         = confirm,
                         onValueChange = { confirm = it },
-                        label         = { Text("Confirm passphrase") },
+                        label         = { Text(translations[I18nKeys.confirmPassphrase]) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         isError = confirm.isNotEmpty() && passphrase != confirm,
                         supportingText = if (confirm.isNotEmpty() && passphrase != confirm) {
-                            { Text("Passphrases do not match", color = MaterialTheme.colorScheme.error) }
+                            { Text(translations[I18nKeys.passphrasesDoNotMatch], color = MaterialTheme.colorScheme.error) }
                         } else null,
                     )
 
@@ -129,7 +136,7 @@ internal fun VaultSetupScreen(
 
                     // ── Recovery key ───────────────────────────────────────
                     Text(
-                        text  = "Recovery key",
+                        text  = translations[I18nKeys.recoveryKey],
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.Start),
@@ -138,7 +145,7 @@ internal fun VaultSetupScreen(
                     Spacer(Modifier.height(6.dp))
 
                     Text(
-                        text  = "If you forget your passphrase, this key is the only way to recover your notes. Save it now.",
+                        text  = translations[I18nKeys.recoveryKeyDescription],
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.Start),
@@ -179,7 +186,8 @@ internal fun VaultSetupScreen(
                         OutlinedButton(
                             onClick = {
                                 clipboardManager.setText(AnnotatedString(recoveryKey))
-                                saveFileFeedback = "Copied to clipboard"
+                                saveFileError = false
+                                saveFileFeedback = translations[I18nKeys.copiedToClipboard]
                             },
                             modifier = Modifier.weight(1f),
                         ) {
@@ -189,7 +197,7 @@ internal fun VaultSetupScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Copy")
+                            Text(translations[I18nKeys.copy])
                         }
 
                         OutlinedButton(
@@ -206,7 +214,7 @@ internal fun VaultSetupScreen(
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Save to file")
+                            Text(translations[I18nKeys.saveToFile])
                         }
                     }
 
@@ -215,7 +223,7 @@ internal fun VaultSetupScreen(
                         Text(
                             text  = feedback,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (feedback.startsWith("Save failed"))
+                            color = if (saveFileError)
                                 MaterialTheme.colorScheme.error
                             else
                                 MaterialTheme.colorScheme.primary,
@@ -235,7 +243,7 @@ internal fun VaultSetupScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text  = "I have saved my recovery key in a safe place",
+                            text  = translations[I18nKeys.recoveryKeySavedConfirm],
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -260,19 +268,19 @@ internal fun VaultSetupScreen(
                         enabled  = canCreate,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
-                        Text("Create vault")
+                        Text(translations[I18nKeys.createVault])
                     }
                 }
 
                 is VaultSetupState.Loading -> {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(12.dp))
-                    Text("Generating keys…", style = MaterialTheme.typography.bodyMedium)
+                    Text(translations[I18nKeys.generatingKeys], style = MaterialTheme.typography.bodyMedium)
                 }
 
                 is VaultSetupState.Done -> {
                     Text(
-                        text  = "Vault ready.",
+                        text  = translations[I18nKeys.vaultReady],
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -309,6 +317,7 @@ internal fun VaultUnlockScreen(
 ) {
     val state by viewModel.state
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
 
     Box(
         modifier = modifier.fillMaxSize().padding(16.dp),
@@ -323,7 +332,7 @@ internal fun VaultUnlockScreen(
                 .widthIn(max = 420.dp),
         ) {
             Text(
-                text  = "Unlock your vault",
+                text  = translations[I18nKeys.unlockYourVault],
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -331,7 +340,7 @@ internal fun VaultUnlockScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text  = "Enter your vault passphrase to start syncing.",
+                text  = translations[I18nKeys.enterPassphraseToSync],
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -345,7 +354,7 @@ internal fun VaultUnlockScreen(
                     OutlinedTextField(
                         value         = passphrase,
                         onValueChange = { passphrase = it },
-                        label         = { Text("Vault passphrase") },
+                        label         = { Text(translations[I18nKeys.vaultPassphrase]) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier  = Modifier.fillMaxWidth(),
@@ -363,19 +372,19 @@ internal fun VaultUnlockScreen(
                         enabled  = passphrase.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
-                        Text("Unlock")
+                        Text(translations[I18nKeys.unlock])
                     }
                 }
 
                 is VaultUnlockState.Loading -> {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(12.dp))
-                    Text("Unlocking…", style = MaterialTheme.typography.bodyMedium)
+                    Text(translations[I18nKeys.unlocking], style = MaterialTheme.typography.bodyMedium)
                 }
 
                 is VaultUnlockState.Done -> {
                     Text(
-                        text  = "Vault unlocked.",
+                        text  = translations[I18nKeys.vaultUnlocked],
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -546,6 +555,7 @@ internal fun VaultRestoreScreen(
 ) {
     val state by viewModel.state
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
 
     Box(
         modifier = modifier.fillMaxSize().padding(16.dp),
@@ -560,7 +570,7 @@ internal fun VaultRestoreScreen(
                 .widthIn(max = 420.dp),
         ) {
             Text(
-                text  = "Restore vault on this device",
+                text  = translations[I18nKeys.restoreVaultTitle],
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
@@ -568,7 +578,7 @@ internal fun VaultRestoreScreen(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text  = "Your encryption keys are already set up. Enter your vault passphrase to restore access on this device.",
+                text  = translations[I18nKeys.restoreVaultDescription],
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -582,7 +592,7 @@ internal fun VaultRestoreScreen(
                     OutlinedTextField(
                         value         = passphrase,
                         onValueChange = { passphrase = it },
-                        label         = { Text("Vault passphrase") },
+                        label         = { Text(translations[I18nKeys.vaultPassphrase]) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         modifier  = Modifier.fillMaxWidth(),
@@ -600,19 +610,19 @@ internal fun VaultRestoreScreen(
                         enabled  = passphrase.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) {
-                        Text("Restore vault")
+                        Text(translations[I18nKeys.restoreVault])
                     }
                 }
 
                 is VaultRestoreState.Loading -> {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(12.dp))
-                    Text("Restoring…", style = MaterialTheme.typography.bodyMedium)
+                    Text(translations[I18nKeys.restoring], style = MaterialTheme.typography.bodyMedium)
                 }
 
                 is VaultRestoreState.Done -> {
                     Text(
-                        text  = "Vault restored.",
+                        text  = translations[I18nKeys.vaultRestored],
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )

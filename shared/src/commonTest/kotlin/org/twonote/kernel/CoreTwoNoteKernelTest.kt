@@ -120,4 +120,19 @@ class CoreTwoNoteKernelTest {
 
         assertFalse(kernel.kernelScope.isActive, "Kernel scope should be inactive after shutdown")
     }
+
+    @Test
+    fun `setLocale updates localeFlow and publishes locale_changed event`() = runTest {
+        var observedEvent: String? = null
+        val sub = kernel.subscribe<String>("org.twonote.system.locale_changed") { tag ->
+            observedEvent = tag
+        }
+
+        kernel.setLocale("de")
+        advanceUntilIdle()
+
+        assertEquals("de", kernel.localeFlow.value)
+        assertEquals("de", observedEvent)
+        sub.cancel()
+    }
 }

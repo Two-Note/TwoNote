@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.dp
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.UIManager
+import org.twonote.plugins.ui.I18nKeys
+import org.twonote.plugins.ui.rememberPluginTranslations
 
 /**
  * Center content area for [LandscapeCompactLayout], overlaying sidebar panels as full-screen
@@ -92,6 +94,7 @@ private fun CenterContentWithSidebars(
 @Composable
 fun LandscapeCompactLayout(uiManager: UIManager) {
     val activeTab = uiManager.getActiveCenterTab()
+    val translations = rememberPluginTranslations()
 
     if (activeTab != null) {
         Scaffold(
@@ -101,9 +104,9 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
                     title = {
                         Text(
                             text = if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed)
-                                uiManager.activeFileName ?: "Untitled"
+                                activeTab?.resolveTitle() ?: uiManager.activeFileName ?: translations[I18nKeys.untitled]
                             else
-                                "Sidebar",
+                                translations[I18nKeys.sidebar],
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -205,7 +208,7 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
                 sidebar.factory.Render(sidebar.context)
             } else {
                 Text(
-                    text = "No content",
+                    text = translations[I18nKeys.noContent],
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center),

@@ -102,7 +102,7 @@ class LayerRegistry {
             .filter { it.value.layerType == layerType }
             .map { (pluginId, plugin) ->
                 val ns = pluginId.substringBefore(":")
-                LayerPluginInfo(pluginId, ns, plugin.layerType, plugin.displayName)
+                LayerPluginInfo(pluginId, ns, plugin.layerType, plugin.displayName, plugin.localizedDisplayName)
             }
     }
 
@@ -112,7 +112,7 @@ class LayerRegistry {
     suspend fun getAllLayerPlugins(): List<LayerPluginInfo> = mutex.withLock {
         registrations.entries.map { (pluginId, plugin) ->
             val ns = pluginId.substringBefore(":")
-            LayerPluginInfo(pluginId, ns, plugin.layerType, plugin.displayName)
+            LayerPluginInfo(pluginId, ns, plugin.layerType, plugin.displayName, plugin.localizedDisplayName)
         }
     }
 

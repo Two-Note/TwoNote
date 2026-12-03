@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.sp
 fun TocPanel() {
     val headings by TocState.headings.collectAsState()
     val isMarkdownFileOpen by TocState.isMarkdownFileOpen.collectAsState()
+    val translations = rememberPluginTranslations()
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Header - title changes based on whether markdown file is open
@@ -37,7 +38,7 @@ fun TocPanel() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (isMarkdownFileOpen) "Table of content" else "No content",
+                text = if (isMarkdownFileOpen) translations[I18nKeys.tableOfContents] else translations[I18nKeys.noContent],
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -63,7 +64,7 @@ fun TocPanel() {
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "No headings",
+                        text = translations[I18nKeys.noHeadings],
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

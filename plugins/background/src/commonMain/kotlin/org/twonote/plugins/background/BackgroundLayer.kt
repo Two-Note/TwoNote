@@ -43,6 +43,7 @@ import org.twonote.plugins.editor.models.ModeDefinition
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 
+
 /**
  * Background pattern types.
  */
@@ -91,6 +92,7 @@ object BackgroundSettings {
 class BackgroundLayerPlugin(private val pluginKernel: TwoNoteKernel) : LayerPlugin {
     override val localName = "background"
     override val displayName = "Background"
+    override val localizedDisplayName = localized(I18nKeys.pluginName)
     override val layerType = LayerType.BACKGROUND
     override val stateSerializer: KSerializer<*> = BackgroundState.serializer()
     override val modes = emptyList<ModeDefinition>()
@@ -134,6 +136,7 @@ class BackgroundCodecPlugin : Plugin {
         kernel.registerSettingSchema(
             SettingsSchema(
                 pluginNamespace = "org.twonote.background",
+                localizedPluginName = localized(I18nKeys.pluginName),
                 entries = listOf(
                     SchemaEntry(
                         key = "defaultPattern",
@@ -142,7 +145,15 @@ class BackgroundCodecPlugin : Plugin {
                         description = "Default background pattern for new notes",
                         uiHint = UIHint.DROPDOWN,
                         defaultValue = BackgroundPattern.GRID.name,
-                        options = BackgroundPattern.values().map { it.name }
+                        options = BackgroundPattern.values().map { it.name },
+                        localizedDisplayName = localized(I18nKeys.defaultPattern),
+                        localizedDescription = localized(I18nKeys.defaultPatternDescription),
+                        localizedOptions = mapOf(
+                            BackgroundPattern.NONE.name to localized(I18nKeys.patternNone),
+                            BackgroundPattern.LINES.name to localized(I18nKeys.patternLines),
+                            BackgroundPattern.GRID.name to localized(I18nKeys.patternGrid),
+                            BackgroundPattern.PDF.name to localized(I18nKeys.patternPdf),
+                        ),
                     ),
                     SchemaEntry(
                         key = "defaultSpacing",
@@ -152,7 +163,9 @@ class BackgroundCodecPlugin : Plugin {
                         uiHint = UIHint.SLIDER,
                         defaultValue = 40,
                         minimum = 20,
-                        maximum = 100
+                        maximum = 100,
+                        localizedDisplayName = localized(I18nKeys.defaultSpacing),
+                        localizedDescription = localized(I18nKeys.defaultSpacingDescription),
                     ),
                     SchemaEntry(
                         key = "defaultLineColor",
@@ -161,7 +174,9 @@ class BackgroundCodecPlugin : Plugin {
                         description = "Default line color for new notes",
                         uiHint = UIHint.DROPDOWN,
                         defaultValue = "0xFFE0E0E0",
-                        options = listOf("0xFFE0E0E0", "0xFFB2DFDB", "0xFFFFCDD2", "0xFFBBDEFB", "0xFFFFF9C4")
+                        options = listOf("0xFFE0E0E0", "0xFFB2DFDB", "0xFFFFCDD2", "0xFFBBDEFB", "0xFFFFF9C4"),
+                        localizedDisplayName = localized(I18nKeys.defaultLineColor),
+                        localizedDescription = localized(I18nKeys.defaultLineColorDescription),
                     )
                 )
             )
@@ -340,6 +355,7 @@ class BackgroundLayer(
     @Composable
     override fun ContextualToolbarUI() {
         CompositionLocalProvider(LocalAppKernel provides pluginKernel) {
+        val translations = rememberPluginTranslations()
         var showPopup by remember { mutableStateOf(false) }
 
         Box {
@@ -376,7 +392,7 @@ class BackgroundLayer(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "Background Pattern",
+                                text = translations[I18nKeys.backgroundPattern],
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -388,6 +404,12 @@ class BackgroundLayer(
                             ) {
                                 BackgroundPattern.values().forEach { pattern ->
                                     val isSelected = state.pattern == pattern
+                                    val patternLabel = when (pattern) {
+                                        BackgroundPattern.NONE -> translations[I18nKeys.patternNone]
+                                        BackgroundPattern.LINES -> translations[I18nKeys.patternLines]
+                                        BackgroundPattern.GRID -> translations[I18nKeys.patternGrid]
+                                        BackgroundPattern.PDF -> translations[I18nKeys.patternPdf]
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -407,7 +429,7 @@ class BackgroundLayer(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            text = pattern.name.lowercase().replaceFirstChar { it.uppercase() },
+                                            text = patternLabel,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary
                                             else MaterialTheme.colorScheme.onSurface
@@ -430,20 +452,20 @@ class BackgroundLayer(
                                 }
 
                                 Text(
-                                    text = "Select PDF Background",
+                                    text = translations[I18nKeys.selectPdfBackground],
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
 
                                 if (pdfFiles.isEmpty()) {
                                     Text(
-                                        text = "No PDF files found in workspace.",
+                                        text = translations[I18nKeys.noPdfFilesFound],
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.error
                                     )
                                 } else {
                                     org.twonote.components.TwoNoteDropdown(
-                                        title = "PDF File",
+                                        title = translations[I18nKeys.pdfFile],
                                         items = pdfFiles,
                                         selectedItem = state.pdfPath,
                                         onItemSelected = { selected ->
@@ -455,7 +477,7 @@ class BackgroundLayer(
                             } else if (state.pattern != BackgroundPattern.NONE) {
                                 // Spacing Slider
                                 Text(
-                                    text = "Grid Spacing (${state.spacing.toInt()} dp)",
+                                    text = translations[I18nKeys.gridSpacing, state.spacing.toInt()],
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -468,7 +490,7 @@ class BackgroundLayer(
 
                                 // Preset Colors
                                 Text(
-                                    text = "Line Color",
+                                    text = translations[I18nKeys.lineColor],
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

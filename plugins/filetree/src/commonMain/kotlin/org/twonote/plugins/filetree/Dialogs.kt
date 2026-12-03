@@ -31,19 +31,20 @@ fun AddWorkspaceDialog(
 ) {
     val kernel = LocalAppKernel.current
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
     var newName by remember { mutableStateOf("") }
     var newPath by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Workspace") },
+        title = { Text(translations[I18nKeys.addWorkspace]) },
         text = {
             Column {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    label = { Text("Workspace Name") },
+                    label = { Text(translations[I18nKeys.workspaceName]) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -52,14 +53,14 @@ fun AddWorkspaceDialog(
                     OutlinedTextField(
                         value = newPath,
                         onValueChange = { newPath = it },
-                        label = { Text("Workspace Path") },
+                        label = { Text(translations[I18nKeys.workspacePath]) },
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
                     if (isDesktop()) {
                         Spacer(Modifier.width(8.dp))
                         TwoNoteButton(
-                            text = "Browse",
+                            text = translations[I18nKeys.browse],
                             onClick = {
                                 scope.launch {
                                     val dir = pickDirectory()
@@ -72,7 +73,7 @@ fun AddWorkspaceDialog(
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    text = "The workspace does not create a folder automatically. Select or create the folder manually before adding.",
+                    text = translations[I18nKeys.workspaceFolderHint],
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -88,12 +89,12 @@ fun AddWorkspaceDialog(
         },
         confirmButton = {
             TwoNoteButton(
-                text = "Add",
+                text = translations[I18nKeys.add],
                 onClick = {
                     val name = newName.trim()
                     val path = newPath.trim()
                     if (name.isBlank() || path.isBlank()) {
-                        errorMsg = "Both fields are required"
+                        errorMsg = translations[I18nKeys.bothFieldsRequired]
                         return@TwoNoteButton
                     }
                     scope.launch {
@@ -108,7 +109,7 @@ fun AddWorkspaceDialog(
         },
         dismissButton = {
             TwoNoteButton(
-                text = "Cancel",
+                text = translations[I18nKeys.cancel],
                 onClick = onDismiss,
                 type = ButtonType.SECONDARY
             )
@@ -125,13 +126,14 @@ fun DeleteWorkspaceDialog(
 ) {
     val kernel = LocalAppKernel.current
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Delete Workspace") },
-        text = { Text("Delete \"${workspace.name}\"? This will remove it from the workspace list.") },
+        title = { Text(translations[I18nKeys.deleteWorkspace]) },
+        text = { Text(translations[I18nKeys.deleteWorkspaceConfirm, workspace.name]) },
         confirmButton = {
-            TwoNoteButton(text = "Delete", onClick = {
+            TwoNoteButton(text = translations[I18nKeys.delete], onClick = {
                 scope.launch {
                     kernel.removeWorkspace(workspace.path)
                         .onSuccess { onDeleted() }
@@ -139,7 +141,7 @@ fun DeleteWorkspaceDialog(
             })
         },
         dismissButton = {
-            TwoNoteButton(text = "Cancel", onClick = onDismiss, type = ButtonType.SECONDARY)
+            TwoNoteButton(text = translations[I18nKeys.cancel], onClick = onDismiss, type = ButtonType.SECONDARY)
         }
     )
 }
@@ -163,14 +165,15 @@ fun RenameDialog(
 ) {
     val kernel = LocalAppKernel.current
     val coroutineScope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
     var input by remember { mutableStateOf(initialName) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = if (node.isDirectory) "Rename folder" else "Rename file") },
+        title = { Text(text = if (node.isDirectory) translations[I18nKeys.renameFolder] else translations[I18nKeys.renameFile]) },
         text = {
             Column {
-                Text(text = "Enter new name:", style = MaterialTheme.typography.bodySmall)
+                Text(text = "${translations[I18nKeys.newName]}:", style = MaterialTheme.typography.bodySmall)
                 Spacer(modifier = Modifier.height(8.dp))
                 TextField(
                     value = input,
@@ -182,7 +185,7 @@ fun RenameDialog(
         },
         confirmButton = {
             TwoNoteButton(
-                text = "Save",
+                text = translations[I18nKeys.save],
                 onClick = {
                     val finalName = if (!node.isDirectory && !input.endsWith(".md")) "$input.md" else input
                     val basePath = node.fullPath.substringBeforeLast("/", missingDelimiterValue = "")
@@ -199,7 +202,7 @@ fun RenameDialog(
             )
         },
         dismissButton = {
-            TwoNoteButton(text = "Cancel", onClick = onDismiss, type = ButtonType.SECONDARY)
+            TwoNoteButton(text = translations[I18nKeys.cancel], onClick = onDismiss, type = ButtonType.SECONDARY)
         }
     )
 }
@@ -231,6 +234,8 @@ fun NewItemDialog(
     onCreate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val translations = rememberPluginTranslations()
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -256,10 +261,10 @@ fun NewItemDialog(
             }
         },
         confirmButton = {
-            TwoNoteButton(text = "Create", onClick = onCreate)
+            TwoNoteButton(text = translations[I18nKeys.create], onClick = onCreate)
         },
         dismissButton = {
-            TwoNoteButton(text = "Cancel", onClick = onDismiss, type = ButtonType.SECONDARY)
+            TwoNoteButton(text = translations[I18nKeys.cancel], onClick = onDismiss, type = ButtonType.SECONDARY)
         }
     )
 }

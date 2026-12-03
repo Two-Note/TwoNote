@@ -1,0 +1,17 @@
+{
+    "__locale__": "English",
+    "untitled": "Untitled",
+    "workspace": "Workspace",
+    "sidebar": "Sidebar",
+    "darkMode": "Dark Mode",
+    "darkModeDescription": "Toggle between dark and light mode",
+    "colorTheme": "Color Theme",
+    "colorThemeDescription": "Switch between different color themes",
+    "language": "Language",
+    "languageDescription": "Switch display language",
+    "interfaceName": "Interface",
+    "openSidebar": "Open Sidebar",
+    "closeSidebar": "Close Sidebar",
+    "noOpenFiles": "No open files",
+    "noContent": "No content"
+}

@@ -49,8 +49,9 @@ import org.twonote.components.TwoNoteButton
 fun InfoScreen(context: UIContext) {
     val kernel = LocalAppKernel.current
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
 
-    val kernelVersion by produceState(initialValue = "Fetching...") {
+    val kernelVersion by produceState(initialValue = translations[I18nKeys.fetching]) {
         try {
             val response = kernel.sendRequest<String>(
                 targetNamespace = "org.twonote.info",
@@ -59,7 +60,7 @@ fun InfoScreen(context: UIContext) {
             )
             value = response.getOrThrow()
         } catch (e: Exception) {
-            value = e.message ?: "Something went wrong"
+            value = e.message ?: translations[I18nKeys.somethingWentWrong]
         }
     }
 
@@ -97,7 +98,7 @@ fun InfoScreen(context: UIContext) {
                 .fillMaxWidth(0.6f)
         ) {
             Text(
-                text = "TwoNote System Status",
+                text = translations[I18nKeys.systemStatus],
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary
@@ -116,8 +117,8 @@ fun InfoScreen(context: UIContext) {
             OutlinedTextField(
                 value = fileName,
                 onValueChange = { fileName = it },
-                label = { Text("File name") },
-                placeholder = { Text("e.g. notes/my-file") },
+                label = { Text(translations[I18nKeys.fileName]) },
+                placeholder = { Text(translations[I18nKeys.fileNamePlaceholder]) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(size = 12.dp),
@@ -128,7 +129,7 @@ fun InfoScreen(context: UIContext) {
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
-                    text = "Layers",
+                    text = translations[I18nKeys.layers],
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -137,7 +138,7 @@ fun InfoScreen(context: UIContext) {
                 // Always-on MAIN layers (not toggleable)
                 if (mainLayers.isNotEmpty()) {
                     Text(
-                        text = "Included (always):",
+                        text = translations[I18nKeys.includedAlways],
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -146,7 +147,7 @@ fun InfoScreen(context: UIContext) {
                         FilterChip(
                             selected = true,
                             onClick = { /* MAIN layers are mandatory */ },
-                            label = { Text(layer.displayName) },
+                            label = { Text(layer.localizedDisplayName?.resolve() ?: layer.displayName) },
                             enabled = false,
                         )
                     }
@@ -156,8 +157,8 @@ fun InfoScreen(context: UIContext) {
                 // Toggleable layers (background / overlay)
                 for ((layerType, layers) in toggleableLayers.entries) {
                     val label = when (layerType) {
-                        LayerType.BACKGROUND -> "Background"
-                        LayerType.OVERLAY -> "Overlay"
+                        LayerType.BACKGROUND -> translations[I18nKeys.layerBackground]
+                        LayerType.OVERLAY -> translations[I18nKeys.layerOverlay]
                         else -> continue
                     }
 
@@ -184,7 +185,7 @@ fun InfoScreen(context: UIContext) {
                                         extraLayerIds + layer.pluginId
                                     }
                                 },
-                                label = { Text(layer.displayName) },
+                                label = { Text(layer.localizedDisplayName?.resolve() ?: layer.displayName) },
                             )
                         }
                     }
@@ -194,7 +195,7 @@ fun InfoScreen(context: UIContext) {
             } else {
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Loading layers...",
+                    text = translations[I18nKeys.loadingLayers],
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -212,12 +213,12 @@ fun InfoScreen(context: UIContext) {
                         val name = fileName.trim()
                         if (name.isBlank()) return@TwoNoteButton
                         scope.launch {
-                            statusMessage = "Creating..."
+                            statusMessage = translations[I18nKeys.creating]
                             try {
                                 val allPluginIds = mainLayers.map { it.pluginId } + extraLayerIds
 
                                 if (allPluginIds.isEmpty()) {
-                                    statusMessage = "No layers available"
+                                    statusMessage = translations[I18nKeys.noLayersAvailable]
                                     return@launch
                                 }
 
@@ -230,19 +231,19 @@ fun InfoScreen(context: UIContext) {
                                     ),
                                 )
                                 statusMessage = if (result.getOrNull() == true) {
-                                    "Created and opened: $name"
+                                    translations[I18nKeys.createdAndOpened, name]
                                 } else {
                                     result.getOrElse {e -> kernel.logE("Failed to create: $name",e)}
-                                    "Failed to create: $name"
+                                    translations[I18nKeys.failedToCreate, name]
                                 }
                             } catch (e: Exception) {
-                                statusMessage = "Error: ${e.message}"
+                                statusMessage = translations[I18nKeys.errorPrefix, e.message ?: ""]
                             }
                         }
                     },
                     modifier = Modifier.weight(1f),
                     enabled = fileName.isNotBlank(),
-                    text = "New File",
+                    text = translations[I18nKeys.newFile],
                     type = ButtonType.SECONDARY
                 )
 
@@ -251,7 +252,7 @@ fun InfoScreen(context: UIContext) {
                         val name = fileName.trim()
                         if (name.isBlank()) return@TwoNoteButton
                         scope.launch {
-                            statusMessage = "Opening..."
+                            statusMessage = translations[I18nKeys.opening]
                             try {
                                 val result = kernel.sendRequest<Boolean>(
                                     targetNamespace = "org.twonote.editor",
@@ -259,19 +260,19 @@ fun InfoScreen(context: UIContext) {
                                     payload = EditorOpenRequest(name),
                                 )
                                 statusMessage = if (result.getOrNull() == true) {
-                                    "Opened: $name"
+                                    translations[I18nKeys.opened, name]
                                 } else {
                                     result.getOrElse {e -> kernel.logE("Failed to open: $name",e)}
-                                    "Failed to open: $name"
+                                    translations[I18nKeys.failedToOpen, name]
                                 }
                             } catch (e: Exception) {
-                                statusMessage = "Error: ${e.message}"
+                                statusMessage = translations[I18nKeys.errorPrefix, e.message ?: ""]
                             }
                         }
                     },
                     modifier = Modifier.weight(1f),
                     enabled = fileName.isNotBlank(),
-                    text = "Open File",
+                    text = translations[I18nKeys.openFile],
                     type = ButtonType.PRIMARY
                 )
             }

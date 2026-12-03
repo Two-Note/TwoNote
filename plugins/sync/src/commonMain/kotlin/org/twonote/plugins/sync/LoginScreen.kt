@@ -29,6 +29,7 @@ internal fun LoginScreen(
 ) {
     val state      = viewModel.state
     val oidcIssuer = viewModel.oidcIssuer
+    val translations = rememberPluginTranslations()
 
     // LoginViewModel is plugin-level and must not be disposed when this
     // composable leaves the composition (popup closed / screen switched).
@@ -47,9 +48,9 @@ internal fun LoginScreen(
         ) {
             Text(
                 text = if (state is LoginState.Received) {
-                    "Signed in as ${state.claims.displayName}"
+                    translations[I18nKeys.signedInAs, state.claims.displayName]
                 } else {
-                    "Sign in to sync your notes"
+                    translations[I18nKeys.signInToSync]
                 },
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold
@@ -66,11 +67,11 @@ internal fun LoginScreen(
                                 onClick  = { onSetupVault?.invoke() },
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                             ) {
-                                Text("Set up end-to-end encryption")
+                                Text(translations[I18nKeys.setupEncryption])
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text  = "Your notes will be encrypted before leaving this device.",
+                                text  = translations[I18nKeys.encryptionDescription],
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -80,12 +81,12 @@ internal fun LoginScreen(
                                 onClick  = { onUnlockVault?.invoke() },
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                             ) {
-                                Text("Unlock vault to start sync")
+                                Text(translations[I18nKeys.unlockVault])
                             }
                         }
                         VaultStatus.UNLOCKED -> {
                             Text(
-                                text  = "Sync is active.",
+                                text  = translations[I18nKeys.syncActive],
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -102,7 +103,7 @@ internal fun LoginScreen(
                                         strokeWidth = 2.dp,
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Syncing…")
+                                    Text(translations[I18nKeys.syncing])
                                 } else {
                                     AppSvgIcon(
                                         name     = "synchronized",
@@ -110,7 +111,7 @@ internal fun LoginScreen(
                                         tint     = MaterialTheme.colorScheme.primary,
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Text("Sync now")
+                                    Text(translations[I18nKeys.syncNow])
                                 }
                             }
                         }
@@ -124,13 +125,13 @@ internal fun LoginScreen(
                         onClick  = { viewModel.logout() },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Sign out")
+                        Text(translations[I18nKeys.signOut])
                     }
                 }
 
                 is LoginState.Failed -> {
                     Text(
-                        "Sign in failed",
+                        translations[I18nKeys.signInFailed],
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodyMedium
                     )
@@ -141,7 +142,7 @@ internal fun LoginScreen(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                     Spacer(Modifier.height(16.dp))
-                    TwoNoteButton(text = "Try again", onClick = { viewModel.retry() })
+                    TwoNoteButton(text = translations[I18nKeys.tryAgain], onClick = { viewModel.retry() })
                 }
 
                 else -> {
@@ -160,7 +161,7 @@ internal fun LoginScreen(
                         }
                     } else {
                         TwoNoteButton(
-                            text = "Sign in with OIDC",
+                            text = translations[I18nKeys.signInWithOidc],
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             onClick  = { viewModel.login() }
                         )
@@ -172,7 +173,7 @@ internal fun LoginScreen(
             HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
             Spacer(Modifier.height(16.dp))
             Text(
-                text  = "OIDC Server: ${oidcIssuer ?: "Connecting…"}",
+                text  = translations[I18nKeys.oidcServerStatus, oidcIssuer ?: translations[I18nKeys.connecting]],
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline
             )

@@ -1,0 +1,20 @@
+{
+    "__locale__": "English",
+    "pluginName": "Background",
+    "defaultPattern": "Default Pattern",
+    "defaultPatternDescription": "Default background pattern for new notes",
+    "defaultSpacing": "Default Spacing (dp)",
+    "defaultSpacingDescription": "Default spacing for new notes",
+    "defaultLineColor": "Default Line Color",
+    "defaultLineColorDescription": "Default line color for new notes",
+    "backgroundPattern": "Background Pattern",
+    "patternNone": "None",
+    "patternLines": "Lines",
+    "patternGrid": "Grid",
+    "patternPdf": "PDF",
+    "selectPdfBackground": "Select PDF Background",
+    "noPdfFilesFound": "No PDF files found in workspace.",
+    "pdfFile": "PDF File",
+    "gridSpacing": "Grid Spacing ({0} dp)",
+    "lineColor": "Line Color"
+}

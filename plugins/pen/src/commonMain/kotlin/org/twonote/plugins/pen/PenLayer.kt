@@ -294,6 +294,7 @@ class PenDrawLayerPlugin : LayerPlugin {
 
     override val localName: String = "pen"
     override val displayName: String = "Pen"
+    override val localizedDisplayName = localized(I18nKeys.pluginName)
     override val layerType: LayerType = LayerType.OVERLAY
     override val stateSerializer: KSerializer<*> = PenStateInkMLSerializer
 

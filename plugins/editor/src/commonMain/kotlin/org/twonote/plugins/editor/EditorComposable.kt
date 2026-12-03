@@ -55,6 +55,7 @@ private val layerRenderOrder = listOf(LayerType.BACKGROUND, LayerType.MAIN, Laye
 fun EditorComposable(
     session: EditorSession,
 ) {
+    val translations = rememberPluginTranslations()
     val layers = session.layers
     val activeModeId by session.activeModeId.collectAsState()
 
@@ -151,7 +152,7 @@ fun EditorComposable(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Waiting for layer plugins…",
+                        text = translations[I18nKeys.waitingForLayerPlugins],
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

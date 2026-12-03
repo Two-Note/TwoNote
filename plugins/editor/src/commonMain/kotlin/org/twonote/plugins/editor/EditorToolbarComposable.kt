@@ -33,6 +33,7 @@ fun EditorToolbarComposable(
     modifier: Modifier = Modifier,
 ) {
     val activeModeId by session.activeModeId.collectAsState()
+    val translations = rememberPluginTranslations()
 
     val availableModes = remember { mutableStateOf<List<ModeEntry>>(emptyList()) }
     LaunchedEffect(session.layers.toList(), layerRegistry) {
@@ -55,11 +56,27 @@ fun EditorToolbarComposable(
         } else {
             scopedId == activeModeId
         }
+        val modeKey = when (entry.mode.id.lowercase()) {
+            "edit" -> I18nKeys.edit
+            "draw" -> I18nKeys.draw
+            "erase" -> I18nKeys.erase
+            "text" -> I18nKeys.text
+            "pen" -> I18nKeys.pen
+            "eraser" -> I18nKeys.eraser
+            else -> when (entry.mode.iconName?.lowercase()) {
+                "text" -> I18nKeys.text
+                "pen" -> I18nKeys.pen
+                "eraser" -> I18nKeys.eraser
+                else -> null
+            }
+        }
+        val tooltipText = if (modeKey != null) translations[modeKey] else entry.mode.displayName
+
         ToolbarButton(
             onClick = { session.activeModeId.value = scopedId },
             iconName = entry.mode.iconName ?: "",
             selected = isActive,
-            tooltip = entry.mode.iconName,
+            tooltip = tooltipText,
         )
     }
     val activeEntry = availableModes.value.firstOrNull { entry ->

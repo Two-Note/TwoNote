@@ -18,6 +18,8 @@ import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
+import org.twonote.components.ToolbarButton
+
 
 /**
  * Settings UI plugin that provides the settings screen interface.
@@ -37,6 +39,7 @@ class SettingsUIPlugin : Plugin {
         capabilities = listOf(
             "org.twonote.settings.*",  // Permission to read/write settings
             "org.twonote.ui.open",     // Permission to inject UI components
+            "org.twonote.info.*",      // Permission to invoke info plugin
         ),
     )
 
@@ -58,7 +61,8 @@ class SettingsUIPlugin : Plugin {
                 "factory" to PluginUIFactory { ctx ->
                     CompositionLocalProvider(value = LocalAppKernel provides kernel) {
                         val scope = rememberCoroutineScope()
-                        IconButton(
+                        val translations = rememberPluginTranslations()
+                        ToolbarButton(
                             onClick = {
                                 // Open settings in center tab
                                 scope.launch {
@@ -72,19 +76,17 @@ class SettingsUIPlugin : Plugin {
                                                 CompositionLocalProvider(value = LocalAppKernel provides kernel) {
                                                     SettingsScreen(context = tabCtx)
                                                 }
-                                            }
+                                            },
+                                            "payload" to mapOf(
+                                                "title" to localized(I18nKeys.settingsTitle)
+                                            )
                                         )
                                     )
                                 }
                             },
-                            shape = RoundedCornerShape(percent = 20)
-                        ) {
-                            AppSvgIcon(
-                                name = "settings",
-                                size = IconSize.LARGE_DESKTOP,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                            iconName = "settings",
+                            tooltip = translations[I18nKeys.settingsTitle],
+                        )
                     }
                 }
             )

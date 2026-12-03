@@ -21,6 +21,9 @@ import org.twonote.api.extensions.listSettingSchemas
 import org.twonote.api.extensions.sendRequest
 import org.twonote.api.models.*
 import org.twonote.api.plugin.PluginMeta
+import org.twonote.api.i18n.I18nJsonLoader
+import org.twonote.components.ButtonType
+import org.twonote.components.TwoNoteButton
 import org.twonote.components.TwoNoteDropdown
 
 /**
@@ -48,6 +51,7 @@ import org.twonote.components.TwoNoteDropdown
 fun SettingsScreen(context: UIContext) {
     val kernel = LocalAppKernel.current
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
     var schemas by remember { mutableStateOf<List<SettingsSchema>>(emptyList()) }
     val scrollState = rememberScrollState()
 
@@ -61,7 +65,7 @@ fun SettingsScreen(context: UIContext) {
             modifier = Modifier.width(400.dp).fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(text = "Settings", style = MaterialTheme.typography.headlineMedium)
+            Text(text = translations[I18nKeys.settingsTitle], style = MaterialTheme.typography.headlineMedium)
 
             for (schema in schemas) {
                 val schemaName by produceState(initialValue = schema.pluginNamespace) {
@@ -78,8 +82,10 @@ fun SettingsScreen(context: UIContext) {
                     }
                 }
 
+                val pluginTitle = schema.localizedPluginName?.resolve() ?: schemaName
+
                 Text(
-                    text = schemaName,
+                    text = pluginTitle,
                     style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -99,21 +105,68 @@ fun SettingsScreen(context: UIContext) {
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (setting in schema.entries) {
-                            val currentValue = rememberSettingValue(setting, schema.pluginNamespace, kernel)
-                            when (setting.uiHint) {
-                                UIHint.TEXT_FIELD -> SettingsTextField(setting, schema.pluginNamespace, kernel, scope, currentValue)
-                                UIHint.TOGGLE -> SettingsToggleButton(setting, schema.pluginNamespace, kernel, scope, currentValue)
-                                UIHint.SLIDER -> SettingsSlider(setting, schema.pluginNamespace, kernel, scope, currentValue)
-                                UIHint.DROPDOWN -> SettingsDropdown(setting, schema.pluginNamespace, kernel, scope, currentValue)
+                            val resolvedName = setting.localizedDisplayName?.resolve() ?: setting.displayName
+                            val resolvedDesc = setting.localizedDescription?.resolve() ?: setting.description
+                            val effectiveSetting = remember(setting, resolvedName, resolvedDesc) {
+                                setting.copy(displayName = resolvedName, description = resolvedDesc)
+                            }
+                            val currentValue = rememberSettingValue(effectiveSetting, schema.pluginNamespace, kernel)
+                            when (effectiveSetting.uiHint) {
+                                UIHint.TEXT_FIELD -> SettingsTextField(effectiveSetting, schema.pluginNamespace, kernel, scope, currentValue)
+                                UIHint.TOGGLE -> SettingsToggleButton(effectiveSetting, schema.pluginNamespace, kernel, scope, currentValue)
+                                UIHint.SLIDER -> SettingsSlider(effectiveSetting, schema.pluginNamespace, kernel, scope, currentValue)
+                                UIHint.DROPDOWN -> SettingsDropdown(effectiveSetting, schema.pluginNamespace, kernel, scope, currentValue)
                             }
                             Text(
-                                text = setting.description,
+                                text = effectiveSetting.description,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 8.dp)
                             )
                         }
                     }
+                }
+            }
+
+            Text(
+                text = translations[I18nKeys.about],
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(size = 10.dp)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(size = 10.dp)
+                    )
+                    .padding(all = 16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TwoNoteButton(
+                        onClick = {
+                            scope.launch {
+                                kernel.sendRequest<Boolean>(
+                                    targetNamespace = "org.twonote.info",
+                                    action = "open",
+                                    payload = Unit
+                                )
+                            }
+                        },
+                        text = translations[I18nKeys.appInfo],
+                        type = ButtonType.SECONDARY,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = translations[I18nKeys.appInfoDescription],
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -133,9 +186,17 @@ fun SettingsScreen(context: UIContext) {
  * @param kernel TwoNote kernel instance for making setting requests
  * @return Current setting value or default if not persisted
  */
+private fun isLanguageSetting(namespace: String, key: String): Boolean =
+    namespace == "org.twonote.ui" && key == "language"
+
 @Composable
 private fun rememberSettingValue(setting: SchemaEntry, namespace: String, kernel: TwoNoteKernel): Any? {
-    var currentValue by remember { mutableStateOf<Any?>(null) }
+    if (isLanguageSetting(namespace, setting.key)) {
+        val currentLocale by kernel.localeFlow.collectAsState()
+        return currentLocale
+    }
+
+    var currentValue by remember(setting.key) { mutableStateOf<Any?>(null) }
 
     LaunchedEffect(setting.key) {
         val result = kernel.sendRequest<Any>(
@@ -167,19 +228,40 @@ private fun SettingsDropdown(setting: SchemaEntry, namespace: String, kernel: Tw
     var selectedValue by remember(setting.key) { mutableStateOf<String?>(null) }
     val options = setting.options ?: emptyList()
     
+    val localeNames = if (isLanguageSetting(namespace, setting.key)) {
+        rememberPluginLocaleNames()
+    } else {
+        emptyMap()
+    }
+    val resolvedOptions = setting.localizedOptions?.mapValues { (_, localized) -> localized.resolve() }
+
     LaunchedEffect(currentValue) {
         if (currentValue != null) {
             selectedValue = currentValue.toString()
         }
     }
-    
+
     TwoNoteDropdown(
         title = setting.displayName,
         items = options,
         selectedItem = selectedValue,
+        itemLabel = { option ->
+            if (isLanguageSetting(namespace, setting.key)) {
+                localeNames[I18nJsonLoader.normalizeLocaleTag(option)] ?: option
+            } else {
+                resolvedOptions?.get(option) ?: option
+            }
+        },
         onItemSelected = { selectedOption ->
             selectedValue = selectedOption
             scope.launch {
+                if (isLanguageSetting(namespace, setting.key)) {
+                    kernel.sendRequest<Unit>(
+                        targetNamespace = "org.twonote.system",
+                        action = "set_locale",
+                        payload = selectedOption
+                    )
+                }
                 kernel.sendRequest<Unit>(
                     targetNamespace = "org.twonote.settings",
                     action = "setAbsolute",

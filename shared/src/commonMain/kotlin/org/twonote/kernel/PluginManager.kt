@@ -2,8 +2,15 @@ package org.twonote.kernel
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import okio.FileSystem
 import org.twonote.api.CapabilityVisibility
 import org.twonote.api.RequestContext
+import org.twonote.api.DefaultFileSystem
+import org.twonote.api.HostEnv
+import org.twonote.api.HostEnvironment
+import org.twonote.api.existsAsync
+import org.twonote.api.readAsync
+import org.twonote.api.writeAsync
 import org.twonote.api.models.LogLevel
 import org.twonote.api.models.LogRequest
 import org.twonote.api.plugin.Plugin
@@ -30,7 +37,9 @@ import org.twonote.api.intents.parsePluginIntent
  *   (use `registerIntentHandler()` during [Plugin.load]).
  */
 class PluginManager(
-    private val kernel: CoreTwoNoteKernel
+    private val kernel: CoreTwoNoteKernel,
+    private val fs: FileSystem = DefaultFileSystem,
+    private val hostEnv: HostEnvironment = HostEnv,
 ) {
     /**
      * Ensures atomic access to the plugin registry, preventing race conditions
@@ -57,6 +66,21 @@ class PluginManager(
      */
     suspend fun start(discoveredPlugins: List<Plugin>) {
         kernel.logger.i("Starting PluginManager with ${discoveredPlugins.size} plugins", context = "org.twonote.kernel")
+
+        val localePath = try { hostEnv.globalDir / "locale" } catch (_: Exception) { null }
+        if (localePath != null && fs.existsAsync(localePath)) {
+            val savedLocale = fs.readAsync(localePath).decodeToString().trim()
+            if (savedLocale.isNotBlank()) {
+                kernel.setLocale(savedLocale)
+            }
+        } else if (localePath != null) {
+            try {
+                fs.writeAsync(localePath, kernel.localeFlow.value.encodeToByteArray())
+            } catch (_: Exception) {
+                // Ignore in testing environments if fs is mocked or not writable
+            }
+        }
+
         kernel.registerCapabilityInternal(
             name = "org.twonote.system.log",
             visibility = CapabilityVisibility.PUBLIC,
@@ -72,6 +96,28 @@ class PluginManager(
                 LogLevel.WARN -> kernel.logger.w(logRequest.message, context = callerNamespace)
                 LogLevel.ERROR -> kernel.logger.e(logRequest.message, context = callerNamespace)
             }
+        }
+
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.set_locale",
+            visibility = CapabilityVisibility.PUBLIC,
+            ownerNamespace = "org.twonote.system",
+            inputType = String::class,
+            outputType = Unit::class
+        ) { localeTag ->
+            val tag = localeTag as String
+            kernel.setLocale(tag)
+            if (localePath != null) fs.writeAsync(localePath, tag.encodeToByteArray())
+        }
+
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.get_locale",
+            visibility = CapabilityVisibility.PUBLIC,
+            ownerNamespace = "org.twonote.system",
+            inputType = Unit::class,
+            outputType = String::class
+        ) {
+            kernel.localeFlow.value
         }
 
         kernel.registerCapabilityInternal(

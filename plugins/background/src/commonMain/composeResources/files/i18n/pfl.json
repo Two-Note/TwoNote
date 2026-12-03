@@ -1,0 +1,20 @@
+{
+    "__locale__": "Pälzisch",
+    "pluginName": "Hinnergrund",
+    "defaultPattern": "Standardmuschder",
+    "defaultPatternDescription": "Standard-Hinnergrundmuschder fer neie Notize",
+    "defaultSpacing": "Standardabschtand (dp)",
+    "defaultSpacingDescription": "Standardabschtand fer neie Notize",
+    "defaultLineColor": "Standard-Liniefarb",
+    "defaultLineColorDescription": "Standard-Liniefarb fer neie Notize",
+    "backgroundPattern": "Hinnergrundmuschder",
+    "patternNone": "Käns",
+    "patternLines": "Linie",
+    "patternGrid": "Gidder",
+    "patternPdf": "PDF",
+    "selectPdfBackground": "PDF-Hinnergrund aussuche",
+    "noPdfFilesFound": "Kä PDF-Dadeie im Workspace gfunne.",
+    "pdfFile": "PDF-Dadei",
+    "gridSpacing": "Gidderabschtand ({0} dp)",
+    "lineColor": "Liniefarb"
+}

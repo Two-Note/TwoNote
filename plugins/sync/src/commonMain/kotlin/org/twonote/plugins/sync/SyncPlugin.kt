@@ -33,6 +33,8 @@ import org.twonote.api.plugin.PluginMeta
 import org.twonote.api.intents.PluginIntent
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
+import org.twonote.components.ToolbarButton
+
 
 @AutoPlugin
 class SyncPlugin : Plugin {
@@ -116,13 +118,17 @@ class SyncPlugin : Plugin {
         kernel.registerSettingSchema(
             SettingsSchema(
                 pluginNamespace = "org.twonote.sync",
+                localizedPluginName = localized(I18nKeys.pluginName),
                 entries = listOf(
                     SchemaEntry(
                         key = SYNC_SERVER_URL_KEY,
+                        displayName = "Sync Server URL",
                         type = SettingType.STRING,
                         description = "Base URL of the TwoNote sync server",
                         uiHint = UIHint.TEXT_FIELD,
                         defaultValue = DEFAULT_SYNC_SERVER_URL,
+                        localizedDisplayName = localized(I18nKeys.syncServerUrl),
+                        localizedDescription = localized(I18nKeys.syncServerUrlDescription),
                     )
                 )
             )
@@ -138,8 +144,8 @@ class SyncPlugin : Plugin {
                 "factory" to PluginUIFactory { ctx ->
                     CompositionLocalProvider(value = LocalAppKernel provides kernel) {
                         val scope = rememberCoroutineScope()
-                        val isSignedIn = loginVm.state is LoginState.Received
-                        IconButton(
+                        val translations = rememberPluginTranslations()
+                        ToolbarButton(
                             onClick = {
                                 scope.launch {
                                     kernel.sendRequest<Boolean>(
@@ -165,19 +171,16 @@ class SyncPlugin : Plugin {
                                                     )
                                                 }
                                             },
-                                            "payload" to mapOf("title" to "Sign in to sync")
+                                            "payload" to mapOf(
+                                                "title" to localized(I18nKeys.syncTitle)
+                                            )
                                         )
                                     )
                                 }
                             },
-                            shape = RoundedCornerShape(percent = 20)
-                        ) {
-                            AppSvgIcon(
-                                name = "account",
-                                size = IconSize.LARGE_DESKTOP,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                            iconName = "account",
+                            tooltip = translations[I18nKeys.syncTitle],
+                        )
                     }
                 }
             )

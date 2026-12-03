@@ -1,5 +1,6 @@
 package org.twonote.api
 
+import kotlinx.coroutines.flow.StateFlow
 import kotlin.reflect.KClass
 
 /**
@@ -48,6 +49,14 @@ fun interface Subscription {
  * ```
  */
 interface TwoNoteKernel {
+    /**
+     * The currently active BCP-47 language tag, as a [StateFlow] so composables can observe changes.
+     *
+     * Read this via the [org.twonote.api.i18n.rememberLocale] helper rather than directly.
+     * To change the locale, call the `org.twonote.system.set_locale` capability.
+     */
+    val localeFlow: StateFlow<String>
+
     /**
      * Low-level capability registration.
      *

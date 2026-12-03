@@ -14,6 +14,7 @@ import org.twonote.api.extensions.createDirectory
 import org.twonote.api.extensions.sendRequest
 import org.twonote.api.models.CreateDocumentRequest
 import org.twonote.components.ButtonType
+import org.twonote.components.ToolbarButton
 import org.twonote.components.TwoNoteButton
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
@@ -33,6 +34,7 @@ fun NewFileFolderBar(
 ) {
     val kernel = LocalAppKernel.current
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
 
     var showFileDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
@@ -48,41 +50,35 @@ fun NewFileFolderBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
-        IconButton(
+        ToolbarButton(
             onClick = {
                 inputName = ""
                 statusMessage = ""
                 showFileDialog = true
-            }
-        ) {
-            AppSvgIcon(
-                name = "newNote",
-                size = IconSize.LARGE_DESKTOP,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+            },
+            iconName = "newNote",
+            tooltip = translations[I18nKeys.newNote],
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         Spacer(Modifier.width(12.dp))
 
-        IconButton(
+        ToolbarButton(
             onClick = {
                 inputName = ""
                 statusMessage = ""
                 showFolderDialog = true
-            }
-        ) {
-            AppSvgIcon(
-                name = "newFolder",
-                size = IconSize.LARGE_DESKTOP,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+            },
+            iconName = "newFolder",
+            tooltip = translations[I18nKeys.newFolder],
+            iconTint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 
     if (showFileDialog) {
         NewItemDialog(
-            title = "Create New File",
-            placeholder = "Filename",
+            title = translations[I18nKeys.createNewFile],
+            placeholder = translations[I18nKeys.fileName],
             input = inputName,
             onInputChange = { inputName = it },
             status = statusMessage,
@@ -123,8 +119,8 @@ fun NewFileFolderBar(
 
     if (showFolderDialog) {
         NewItemDialog(
-            title = "Create New Folder",
-            placeholder = "Folder name",
+            title = translations[I18nKeys.createNewFolder],
+            placeholder = translations[I18nKeys.folderName],
             input = inputName,
             onInputChange = { inputName = it },
             status = statusMessage,

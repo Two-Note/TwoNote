@@ -58,6 +58,7 @@ import org.twonote.components.TwoNoteButton
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import kotlin.time.Clock
+import org.twonote.api.i18n.Translations
 
 /**
  * Main calendar screen. Loads the iCal URL from settings or shows a setup form.
@@ -67,6 +68,7 @@ import kotlin.time.Clock
 fun CalendarScreen(context: UIContext) {
     val kernel = LocalAppKernel.current
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
 
     var icalUrl by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(true) }
@@ -91,6 +93,7 @@ fun CalendarScreen(context: UIContext) {
         }
     } else if (icalUrl.isNullOrBlank()) {
         UrlSetupContent(
+            translations = translations,
             onSave = { url ->
                 scope.launch {
                     kernel.setSetting("icalUrl", url)
@@ -99,7 +102,7 @@ fun CalendarScreen(context: UIContext) {
             }
         )
     } else {
-        CalendarContent(icalUrl = icalUrl!!)
+        CalendarContent(icalUrl = icalUrl!!, translations = translations)
     }
 }
 
@@ -108,6 +111,7 @@ fun CalendarScreen(context: UIContext) {
 private fun CalendarHeader(
     isFetching: Boolean,
     dateRangeText: String,
+    translations: Translations,
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
     onToday: () -> Unit,
@@ -115,30 +119,30 @@ private fun CalendarHeader(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(all = 16.dp)) {
         if (maxWidth < 480.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                CalendarTitleRow(isFetching)
-                CalendarControlsRow(dateRangeText, onPreviousWeek, onNextWeek, onToday)
+                CalendarTitleRow(isFetching, translations)
+                CalendarControlsRow(dateRangeText, translations, onPreviousWeek, onNextWeek, onToday)
             }
         } else {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CalendarTitleRow(isFetching)
-                CalendarControlsRow(dateRangeText, onPreviousWeek, onNextWeek, onToday)
+                CalendarTitleRow(isFetching, translations)
+                CalendarControlsRow(dateRangeText, translations, onPreviousWeek, onNextWeek, onToday)
             }
         }
     }
 }
 
 @Composable
-private fun CalendarTitleRow(isFetching: Boolean) {
+private fun CalendarTitleRow(isFetching: Boolean, translations: Translations) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AppSvgIcon(name = "calendar", size = IconSize.LARGE_MOBILE, tint = MaterialTheme.colorScheme.primary)
         Text(
-            text = "Calendar",
+            text = translations[I18nKeys.calendar],
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -155,6 +159,7 @@ private fun CalendarTitleRow(isFetching: Boolean) {
 @Composable
 private fun CalendarControlsRow(
     dateRangeText: String,
+    translations: Translations,
     onPreviousWeek: () -> Unit,
     onNextWeek: () -> Unit,
     onToday: () -> Unit,
@@ -185,14 +190,17 @@ private fun CalendarControlsRow(
         TwoNoteButton(
             onClick = onToday,
             type = ButtonType.SECONDARY,
-            text = "Today"
+            text = translations[I18nKeys.today]
         )
     }
 }
 
 /** Setup form prompting the user to enter an iCal URL. */
 @Composable
-private fun UrlSetupContent(onSave: (String) -> Unit) {
+private fun UrlSetupContent(
+    translations: Translations,
+    onSave: (String) -> Unit
+) {
     var urlInput by remember { mutableStateOf("") }
 
     Column(
@@ -213,7 +221,7 @@ private fun UrlSetupContent(onSave: (String) -> Unit) {
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "Calendar Setup",
+            text = translations[I18nKeys.calendarSetup],
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
@@ -222,7 +230,7 @@ private fun UrlSetupContent(onSave: (String) -> Unit) {
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Enter an iCal URL to load your calendar events.",
+            text = translations[I18nKeys.calendarSetupDescription],
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -232,8 +240,8 @@ private fun UrlSetupContent(onSave: (String) -> Unit) {
         OutlinedTextField(
             value = urlInput,
             onValueChange = { urlInput = it },
-            label = { Text("iCal URL") },
-            placeholder = { Text("https://example.com/calendar.ics") },
+            label = { Text(translations[I18nKeys.icalUrl]) },
+            placeholder = { Text(translations[I18nKeys.icalUrlPlaceholder]) },
             singleLine = true,
             modifier = Modifier.width(400.dp)
         )
@@ -243,14 +251,14 @@ private fun UrlSetupContent(onSave: (String) -> Unit) {
         TwoNoteButton(
             onClick = { onSave(urlInput.trim()) },
             enabled = urlInput.isNotBlank(),
-            text = "Save & Load Calendar"
+            text = translations[I18nKeys.saveAndLoad]
         )
     }
 }
 
 /** Week calendar view with day headers, time grid, and events loaded from [icalUrl]. */
 @Composable
-private fun CalendarContent(icalUrl: String) {
+private fun CalendarContent(icalUrl: String, translations: Translations) {
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val scope = rememberCoroutineScope()
 
@@ -286,6 +294,7 @@ private fun CalendarContent(icalUrl: String) {
         CalendarHeader(
             isFetching = isFetching,
             dateRangeText = "$parsedFirstDay – $parsedLastDay ${lastDayOfWeek.year}",
+            translations = translations,
             onPreviousWeek = { scope.launch { state.animateScrollToWeek(date = state.firstVisibleWeek.days.first().date.minus(1, DateTimeUnit.WEEK)) } },
             onNextWeek = { scope.launch { state.animateScrollToWeek(date = state.firstVisibleWeek.days.first().date.plus(1, DateTimeUnit.WEEK)) } },
             onToday = { scope.launch { state.animateScrollToWeek(date = today) } }

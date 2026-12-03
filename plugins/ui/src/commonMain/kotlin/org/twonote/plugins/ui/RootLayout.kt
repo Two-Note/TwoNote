@@ -19,6 +19,7 @@ import org.twonote.api.extensions.getSetting
 import org.twonote.api.models.SettingScope
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
+import org.twonote.api.i18n.LocalizedString
 import org.twonote.plugins.ui.layout.CompactLayout
 import org.twonote.plugins.ui.layout.ExpandedLayout
 import org.twonote.plugins.ui.layout.LandscapeCompactLayout
@@ -90,11 +91,14 @@ fun RootLayout(uiManager: UIManager) {
                 }
 
                 val component = uiManager.popup
-
                 if (component != null) {
                     // Use key to ensure unique state/animations per popup instance
                     key(component) {
-                        val title = component.context.payload["title"] as? String
+                        val title: String? = when (val raw = component.context.payload["title"]) {
+                            is LocalizedString -> raw.resolve()
+                            is String -> raw
+                            else -> null
+                        }
                         val isShortContent = component.context.payload["shortContent"] as? Boolean ?: false
 
                         if (windowSize == WindowSize.COMPACT) {

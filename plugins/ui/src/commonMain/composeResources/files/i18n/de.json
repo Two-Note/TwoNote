@@ -1,0 +1,17 @@
+{
+    "__locale__": "Deutsch",
+    "untitled": "Ohne Titel",
+    "workspace": "Workspace",
+    "sidebar": "Seitenleiste",
+    "darkMode": "Dunkelmodus",
+    "darkModeDescription": "Zwischen hellem und dunklem Modus wechseln",
+    "colorTheme": "Farbthema",
+    "colorThemeDescription": "Zwischen verschiedenen Farbthemen wechseln",
+    "language": "Sprache",
+    "languageDescription": "Anzeigesprache wechseln",
+    "interfaceName": "Benutzeroberfläche",
+    "openSidebar": "Seitenleiste öffnen",
+    "closeSidebar": "Seitenleiste schließen",
+    "noOpenFiles": "Keine geöffneten Dateien",
+    "noContent": "Kein Inhalt"
+}

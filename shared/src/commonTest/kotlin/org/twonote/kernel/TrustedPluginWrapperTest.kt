@@ -1,6 +1,8 @@
 package org.twonote.kernel
 
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.twonote.api.CapabilityVisibility
 import org.twonote.api.RequestContext
 import org.twonote.api.Subscription
@@ -42,6 +44,7 @@ class TrustedPluginWrapperTest {
             payload: Any,
             resultType: KClass<R>
         ): Result<R> = Result.failure(Exception())
+        override val localeFlow: StateFlow<String> = MutableStateFlow("en")
         override fun <T : Any> publishEvent(topic: String, payload: T) {}
         override fun <T : Any> subscribe(topic: String, handler: (T) -> Unit) = Subscription {}
     }

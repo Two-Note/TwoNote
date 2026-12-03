@@ -1,0 +1,17 @@
+{
+    "__locale__": "Pälzisch",
+    "calendar": "Kalender",
+    "today": "Heit",
+    "calendarSetup": "Kalender oirichde",
+    "calendarSetupDescription": "Geb e iCal-URL oi, um doi Termine zu lade.",
+    "icalUrl": "iCal-URL",
+    "icalUrlPlaceholder": "https://example.com/calendar.ics",
+    "saveAndLoad": "Speichere & Lade",
+    "failedToLoad": "iCal hot net gelade werre kenne",
+    "start": "Aafang:",
+    "end": "End:",
+    "location": "Ort:",
+    "summary": "Zammefassung:",
+    "close": "Zumache",
+    "noTitle": "(Kä Titel)"
+}

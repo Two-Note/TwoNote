@@ -25,9 +25,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.twonote.api.PluginUIFactory
 import org.twonote.api.UIContext
+import org.twonote.api.i18n.LocalizedString
+import org.twonote.components.ToolbarButton
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 import org.twonote.plugins.ui.ActiveUIComponent
+import org.twonote.plugins.ui.I18nKeys
+import org.twonote.plugins.ui.rememberPluginTranslations
 import org.twonote.plugins.ui.UIManager
 import org.twonote.plugins.ui.resizeCursor
 
@@ -39,6 +43,15 @@ private val TAB_MAX_WIDTH = 200.dp
 private val TAB_MIN_WIDTH = 80.dp
 
 private enum class SidebarSide { LEFT, RIGHT }
+
+/** Resolves the display title for a UI component, preferring its localized `"title"` payload. */
+@Composable
+internal fun ActiveUIComponent.resolveTitle(): String? =
+    when (val raw = context.payload["title"] ?: context.payload["fileName"] ?: context.payload["pluginName"]) {
+        is LocalizedString -> raw.resolve()
+        is String -> raw
+        else -> null
+    }
 
 /**
  * Sidebar panel with a draggable [DragHandle] on its inner edge for resizing.
@@ -195,10 +208,9 @@ private fun TabBar(uiManager: UIManager) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
+                            val titleText = tab.resolveTitle() ?: tab.id
                             Text(
-                                text = tab.context.payload["fileName"] as? String
-                                    ?: tab.context.payload["pluginName"] as? String
-                                    ?: tab.id,
+                                text = titleText,
                                 style = MaterialTheme.typography.labelMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -260,6 +272,7 @@ private fun TabBar(uiManager: UIManager) {
  */
 @Composable
 fun ExpandedLayout(uiManager: UIManager) {
+    val translations = rememberPluginTranslations()
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
         // --- TAB BAR ---
@@ -298,18 +311,14 @@ fun ExpandedLayout(uiManager: UIManager) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(
+                val iconName = if (uiManager.leftSidebarCollapsed) "panelLeftOpen" else "panelLeftClose"
+                val sidebarTooltip = if (uiManager.leftSidebarCollapsed) translations[I18nKeys.openSidebar] else translations[I18nKeys.closeSidebar]
+                ToolbarButton(
                     onClick = { uiManager.leftSidebarCollapsed = !uiManager.leftSidebarCollapsed },
-                    shape = RoundedCornerShape(percent = 20),
-                    modifier = Modifier.size(36.dp),
-                ) {
-                    val iconName = if (uiManager.leftSidebarCollapsed) "panelLeftOpen" else "panelLeftClose"
-                    AppSvgIcon(
-                        name = iconName,
-                        size = IconSize.LARGE_DESKTOP,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                    iconName = iconName,
+                    tooltip = sidebarTooltip,
+                    iconTint = MaterialTheme.colorScheme.primary,
+                )
                 Spacer(modifier = Modifier.height(16.dp))
                 uiManager.activeToolbarTop.value.forEach { it.factory.Render(it.context) }
                 Spacer(modifier = Modifier.weight(1f))
@@ -326,7 +335,7 @@ fun ExpandedLayout(uiManager: UIManager) {
                             activeTab.factory.Render(activeTab.context)
                         }
                     } else {
-                        Text("No open files", modifier = Modifier.align(Alignment.Center))
+                        Text(translations[I18nKeys.noOpenFiles], modifier = Modifier.align(Alignment.Center))
                     }
                 }
             }
@@ -364,7 +373,7 @@ fun ExpandedLayout(uiManager: UIManager) {
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "No content",
+                                            text = translations[I18nKeys.noContent],
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )

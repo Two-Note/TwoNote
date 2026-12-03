@@ -36,21 +36,60 @@ class InfoPlugin : Plugin {
         ),
     )
 
+    
+
     override suspend fun load(kernel: TwoNoteKernel) {
         kernel.logI("InfoPlugin loading")
 
         kernel.registerCapability<Unit, String>(name = "version", visibility = CapabilityVisibility.PUBLIC) {
+            val translations = loadPluginTranslations(kernel.localeFlow.value)
             val versionInfo = """
-                Version: ${BuildConfig.APP_VERSION}
-                Branch: ${BuildConfig.GIT_BRANCH}
-                Commit: ${BuildConfig.GIT_SHA}
+                ${translations[I18nKeys.version, BuildConfig.APP_VERSION]}
+                ${translations[I18nKeys.branch, BuildConfig.GIT_BRANCH]}
+                ${translations[I18nKeys.commit, BuildConfig.GIT_SHA]}
             """.trimIndent()
 
             versionInfo
         }
 
-        kernel.logI("Registered version capability; opening UI slots")
+        kernel.registerCapability<Unit, Boolean>(name = "open", visibility = CapabilityVisibility.PUBLIC) {
+            kernel.sendRequest<Boolean>(
+                targetNamespace = "org.twonote.ui",
+                action = "open",
+                payload = mapOf(
+                    "slot" to CoreUISlots.POPUP,
+                    "id" to "twonote-info-popup",
+                    "factory" to PluginUIFactory { ctx ->
+                        CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                            InfoScreen(context = ctx)
+                        }
+                    },
+                    "payload" to mapOf(
+                        "title" to localized(I18nKeys.systemStatus)
+                    )
+                )
+            ).getOrDefault(false)
+        }
 
-        kernel.logI("InfoPlugin loaded")
+        kernel.registerCapability<Unit, Boolean>(name = "openTab", visibility = CapabilityVisibility.PUBLIC) {
+            kernel.sendRequest<Boolean>(
+                targetNamespace = "org.twonote.ui",
+                action = "open",
+                payload = mapOf(
+                    "slot" to CoreUISlots.CENTER,
+                    "id" to "twonote-info-tab",
+                    "factory" to PluginUIFactory { ctx ->
+                        CompositionLocalProvider(value = LocalAppKernel provides kernel) {
+                            InfoScreen(context = ctx)
+                        }
+                    },
+                    "payload" to mapOf(
+                        "title" to localized(I18nKeys.systemStatus)
+                    )
+                )
+            ).getOrDefault(false)
+        }
+
+        kernel.logI("Registered info capabilities; InfoPlugin loaded")
     }
 }

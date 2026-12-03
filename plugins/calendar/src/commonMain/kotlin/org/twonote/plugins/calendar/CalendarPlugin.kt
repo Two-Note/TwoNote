@@ -21,6 +21,8 @@ import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
+import org.twonote.components.ToolbarButton
+
 
 /**
  * Auto-registered plugin that adds a calendar view to the TwoNote toolbar and center tab.
@@ -45,6 +47,7 @@ class CalendarPlugin : Plugin {
         kernel.registerSettingSchema(
             SettingsSchema(
                 pluginNamespace = "org.twonote.calendar",
+                localizedPluginName = localized(I18nKeys.calendar),
                 entries = listOf(
                     SchemaEntry(
                         key = "icalUrl",
@@ -52,6 +55,8 @@ class CalendarPlugin : Plugin {
                         type = SettingType.STRING,
                         description = "iCal URL for calendar events",
                         uiHint = UIHint.TEXT_FIELD,
+                        localizedDisplayName = localized(I18nKeys.icalUrl),
+                        localizedDescription = localized(I18nKeys.calendarSetupDescription),
                     )
                 )
             )
@@ -67,7 +72,8 @@ class CalendarPlugin : Plugin {
                 "factory" to PluginUIFactory { ctx ->
                     CompositionLocalProvider(value = LocalAppKernel provides kernel) {
                         val scope = rememberCoroutineScope()
-                        IconButton(
+                        val translations = rememberPluginTranslations()
+                        ToolbarButton(
                             onClick = {
                                 // Open calendar in center tab
                                 scope.launch {
@@ -81,19 +87,17 @@ class CalendarPlugin : Plugin {
                                                 CompositionLocalProvider(value = LocalAppKernel provides kernel) {
                                                     CalendarScreen(context = tabCtx)
                                                 }
-                                            }
+                                            },
+                                            "payload" to mapOf(
+                                                "title" to localized(I18nKeys.calendar)
+                                            )
                                         )
                                     )
                                 }
                             },
-                            shape = RoundedCornerShape(percent = 20)
-                        ) {
-                            AppSvgIcon(
-                                name = "calendar",
-                                size = IconSize.LARGE_DESKTOP,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                            iconName = "calendar",
+                            tooltip = translations[I18nKeys.calendar],
+                        )
                     }
                 }
             )

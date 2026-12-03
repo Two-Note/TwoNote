@@ -287,31 +287,6 @@ LazyColumn(
 
 ## Resources
 
-### String Resources (Compose Multiplatform)
-
-Define strings in `commonMain/composeResources/values/strings.xml`:
-
-```xml
-<resources>
-    <string name="app_name">My App</string>
-    <string name="home_title">Welcome, %1$s</string>
-</resources>
-```
-
-Use in composables:
-
-```kotlin
-import org.jetbrains.compose.resources.stringResource
-import com.example.shared.generated.resources.Res
-import com.example.shared.generated.resources.app_name
-import com.example.shared.generated.resources.home_title
-
-@Composable
-fun HomeTitle(userName: String) {
-    Text(text = stringResource(Res.string.home_title, userName))
-}
-```
-
 ### Image Resources
 
 ```kotlin
@@ -320,6 +295,63 @@ Image(
     painter = painterResource(Res.drawable.logo),
     contentDescription = null
 )
+```
+
+---
+
+## Translations (i18n)
+
+This project uses JSON-based translations instead of `strings.xml`. Never hardcode user-facing strings in composables or plugins.
+
+### 1. Translation Files
+
+Place JSON files in each plugin's `src/commonMain/composeResources/files/i18n/<code>.json` (e.g., `en.json`, `de.json`):
+
+```json
+{
+  "__locale__": "English",
+  "greeting": "Hello, {0}!"
+}
+```
+
+Supported language codes are defined centrally in `I18nConfig.supportedLanguages` (`shared/src/commonMain/kotlin/org/twonote/api/i18n/I18n.kt`). Do **not** define per-plugin `i18nPaths` lists — `I18nConfig.defaultPaths` is used automatically.
+
+### 2. Auto-Generated `I18nKeys` & Helpers
+
+For every `:plugins:<name>` module that has `src/commonMain/composeResources/files/i18n/en.json`, the `generateI18nKeys` Gradle task (configured in root `build.gradle.kts`) automatically generates `org.twonote.plugins.<name>.I18nKeys` along with `rememberPluginTranslations()`, `rememberPluginLocaleNames()`, `localized(key)`, `loadPluginTranslations(locale)`, and `loadPluginLocaleNames()`.
+
+Do **not** create `I18nKeys.kt` manually — just add keys to `en.json` (and matching translations to `de.json`, etc.) and run a Gradle sync/build.
+
+### 3. Using Translations in Composables
+
+Call `rememberPluginTranslations()`, and name the variable `translations` (never single-letter `t`):
+
+```kotlin
+@Composable
+fun MyScreen() {
+    val translations = rememberPluginTranslations()
+
+    Text(text = translations[I18nKeys.greeting, "User"])
+}
+```
+
+### 4. Passing Translations Across Plugin Boundaries
+
+For `SettingsSchema` entries or `CoreUISlots` `"title"` payloads, use the plugin's `localized` helper instead of repeating `LocalizedString { ... }`:
+
+```kotlin
+// Usage:
+localizedPluginName = localized(I18nKeys.pluginName)
+"title" to localized(I18nKeys.screenTitle)
+```
+
+### 5. Outside Composables
+
+In `suspend` functions (such as capability handlers), use `loadTranslations` (or a `loadPluginTranslations(locale)` helper in `I18nKeys.kt`):
+
+```kotlin
+val translations = loadTranslations("my_plugin", kernel.localeFlow.value) { Res.readBytes(it) }
+val text = translations[I18nKeys.greeting, "User"]
 ```
 
 ---

@@ -1,6 +1,7 @@
 package org.twonote.api.models
 
 import kotlinx.serialization.Serializable
+import org.twonote.api.i18n.LocalizedString
 
 /**
  * Determines whether a setting is stored globally (across all workspaces)
@@ -47,6 +48,9 @@ enum class UIHint {
  * @property options Allowed values for `ENUM` settings.
  * @property minimum Minimum value for numeric settings.
  * @property maximum Maximum value for numeric settings.
+ * @property localizedDisplayName Optional localized display name resolved at render time.
+ * @property localizedDescription Optional localized description resolved at render time.
+ * @property localizedOptions Optional map of option value -> localized display label for `ENUM` dropdowns.
  */
 data class SchemaEntry(
     val key: String,
@@ -58,6 +62,9 @@ data class SchemaEntry(
     val options: List<String>? = null,
     val minimum: Int? = null,
     val maximum: Int? = null,
+    val localizedDisplayName: LocalizedString? = null,
+    val localizedDescription: LocalizedString? = null,
+    val localizedOptions: Map<String, LocalizedString>? = null,
 )
 
 /**
@@ -65,10 +72,12 @@ data class SchemaEntry(
  *
  * @property pluginNamespace The namespace of the plugin that owns these settings.
  * @property entries The list of setting definitions.
+ * @property localizedPluginName Optional localized display name for the plugin header in settings.
  */
 data class SettingsSchema(
     val pluginNamespace: String,
     val entries: List<SchemaEntry>,
+    val localizedPluginName: LocalizedString? = null,
 )
 
 // Capability input types (not serialized — used for in-memory kernel routing)

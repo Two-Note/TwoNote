@@ -1,0 +1,17 @@
+{
+    "__locale__": "English",
+    "calendar": "Calendar",
+    "today": "Today",
+    "calendarSetup": "Calendar Setup",
+    "calendarSetupDescription": "Enter an iCal URL to load your calendar events.",
+    "icalUrl": "iCal URL",
+    "icalUrlPlaceholder": "https://example.com/calendar.ics",
+    "saveAndLoad": "Save & Load",
+    "failedToLoad": "Failed to load iCal",
+    "start": "Start:",
+    "end": "End:",
+    "location": "Location:",
+    "summary": "Summary:",
+    "close": "Close",
+    "noTitle": "(No title)"
+}

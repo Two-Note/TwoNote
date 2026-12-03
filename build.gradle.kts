@@ -29,6 +29,83 @@ subprojects {
         configure<KotlinMultiplatformExtension> {
             jvmToolchain(21)
         }
+
+        val enJson = file("src/commonMain/composeResources/files/i18n/en.json")
+        if (project.path.startsWith(":plugins:") && enJson.exists()) {
+            val pluginName = project.name
+            val pkg = "org.twonote.plugins.$pluginName"
+            val outputDir = layout.buildDirectory.dir("generated/i18n/kotlin")
+
+            val generateI18nKeys = tasks.register("generateI18nKeys") {
+                inputs.file(enJson)
+                outputs.dir(outputDir)
+                doLast {
+                    @Suppress("UNCHECKED_CAST")
+                    val jsonMap = groovy.json.JsonSlurper().parse(enJson) as Map<String, Any?>
+                    val keys = jsonMap.keys.filter { !it.startsWith("__") }
+
+                    val targetFile = outputDir.get().file("${pkg.replace('.', '/')}/I18nKeys.kt").asFile
+                    targetFile.parentFile.mkdirs()
+
+                    val constants = keys.joinToString("\n") { key ->
+                        "    const val $key = \"$key\""
+                    }
+
+                    targetFile.writeText(
+                        """
+                        |package $pkg
+                        |
+                        |import androidx.compose.runtime.Composable
+                        |import org.jetbrains.compose.resources.ExperimentalResourceApi
+                        |import org.twonote.api.i18n.LocalizedString
+                        |import org.twonote.api.i18n.Translations
+                        |import org.twonote.api.i18n.loadLocaleNames
+                        |import org.twonote.api.i18n.loadTranslations
+                        |import org.twonote.api.i18n.localizedString
+                        |import org.twonote.api.i18n.rememberLocaleNames
+                        |import org.twonote.api.i18n.rememberTranslations
+                        |import twonote.plugins.$pluginName.generated.resources.Res
+                        |
+                        |object I18nKeys {
+                        |$constants
+                        |}
+                        |
+                        |@OptIn(ExperimentalResourceApi::class)
+                        |@Composable
+                        |internal fun rememberPluginTranslations(): Translations =
+                        |    rememberTranslations("$pluginName") { Res.readBytes(it) }
+                        |
+                        |@OptIn(ExperimentalResourceApi::class)
+                        |@Composable
+                        |internal fun rememberPluginLocaleNames(): Map<String, String> =
+                        |    rememberLocaleNames("$pluginName") { Res.readBytes(it) }
+                        |
+                        |@OptIn(ExperimentalResourceApi::class)
+                        |internal fun localized(key: String): LocalizedString =
+                        |    localizedString("$pluginName", key) { Res.readBytes(it) }
+                        |
+                        |@OptIn(ExperimentalResourceApi::class)
+                        |internal suspend fun loadPluginTranslations(locale: String): Translations =
+                        |    loadTranslations("$pluginName", locale) { Res.readBytes(it) }
+                        |
+                        |@OptIn(ExperimentalResourceApi::class)
+                        |internal suspend fun loadPluginLocaleNames(): Map<String, String> =
+                        |    loadLocaleNames("$pluginName") { Res.readBytes(it) }
+                        |""".trimMargin()
+                    )
+                }
+            }
+
+            configure<KotlinMultiplatformExtension> {
+                sourceSets.named("commonMain") {
+                    kotlin.srcDir(generateI18nKeys.map { it.outputs.files.singleFile })
+                }
+            }
+
+            tasks.matching { it.name.startsWith("ksp") }.configureEach {
+                dependsOn(generateI18nKeys)
+            }
+        }
     }
 
     // 2. For pure Kotlin JVM projects (e.g. backend server)

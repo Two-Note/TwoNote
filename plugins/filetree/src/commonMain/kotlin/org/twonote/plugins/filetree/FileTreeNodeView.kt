@@ -56,6 +56,7 @@ fun FileTreeNodeView(
 ) {
     val kernel = LocalAppKernel.current
     val coroutineScope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
 
     val isExpanded = expandedPaths.contains(node.fullPath)
     val arrowRotation by animateFloatAsState(targetValue = if (isExpanded) 180f else 0f)
@@ -156,7 +157,7 @@ fun FileTreeNodeView(
             ) {
                 if (node.isDirectory) {
                     DropdownMenuItem(
-                        text = { Text("New File") },
+                        text = { Text(translations[I18nKeys.newFile]) },
                         onClick = {
                             showMenu = false
                             newItemName = ""
@@ -165,7 +166,7 @@ fun FileTreeNodeView(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("New Folder") },
+                        text = { Text(translations[I18nKeys.newFolder]) },
                         onClick = {
                             showMenu = false
                             newItemName = ""
@@ -175,7 +176,7 @@ fun FileTreeNodeView(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text("Rename") },
+                    text = { Text(translations[I18nKeys.rename]) },
                     onClick = {
                         showMenu = false
                         renameInput = node.name
@@ -183,7 +184,7 @@ fun FileTreeNodeView(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Delete") },
+                    text = { Text(translations[I18nKeys.delete]) },
                     onClick = {
                         showMenu = false
                         coroutineScope.launch {

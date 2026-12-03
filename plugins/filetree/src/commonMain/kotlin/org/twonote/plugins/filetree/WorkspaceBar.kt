@@ -39,6 +39,7 @@ import org.twonote.icons.IconSize
 fun WorkspaceBar() {
     val kernel = LocalAppKernel.current
     val scope = rememberCoroutineScope()
+    val translations = rememberPluginTranslations()
     var expanded by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var workspaceToDelete by remember { mutableStateOf<Workspace?>(null) }
@@ -93,7 +94,7 @@ fun WorkspaceBar() {
                 onDismissRequest = { expanded = false }
             ) {
                 DropdownMenuItem(
-                    text = { Text("+ Add Workspace") },
+                    text = { Text("+ ${translations[I18nKeys.addWorkspace]}") },
                     onClick = {
                         expanded = false
                         showAddDialog = true
@@ -103,7 +104,7 @@ fun WorkspaceBar() {
 
                 if (allWorkspaces.isEmpty()) {
                     DropdownMenuItem(
-                        text = { Text("No workspaces found") },
+                        text = { Text(translations[I18nKeys.noWorkspacesFound]) },
                         onClick = { },
                         enabled = false
                     )
@@ -160,7 +161,7 @@ fun WorkspaceBar() {
         Spacer(Modifier.width(6.dp))
 
         Text(
-            text = currentWorkspace?.name ?: currentRootPath?.substringAfterLast("/") ?: "No Workspace",
+            text = currentWorkspace?.name ?: currentRootPath?.substringAfterLast("/") ?: translations[I18nKeys.noWorkspace],
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall.copy(
