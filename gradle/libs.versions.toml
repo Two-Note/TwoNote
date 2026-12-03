@@ -116,4 +116,5 @@ dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlinx-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
 gobley-cargo = { id = "dev.gobley.cargo", version.ref = "gobley-cargo" }
+gobley-rust = { id = "dev.gobley.rust", version.ref = "gobley-cargo" }
 gobley-uniffi = { id = "dev.gobley.uniffi", version.ref = "gobley-uniffi" }

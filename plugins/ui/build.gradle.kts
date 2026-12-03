@@ -50,5 +50,5 @@ android {
 }
 
 dependencies {
-    ksp(project(":plugins-processor"))
+    add("kspCommonMainMetadata", project(":plugins-processor"))
 }

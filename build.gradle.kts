@@ -1,5 +1,9 @@
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinJvmProjectExtension
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsEnvSpec
+import org.jetbrains.kotlin.gradle.targets.js.nodejs.NodeJsPlugin
+import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsEnvSpec
+import org.jetbrains.kotlin.gradle.targets.wasm.nodejs.WasmNodeJsPlugin
 
 plugins {
     // Centrally defined plugins - 'apply false' prevents execution in the root project,
@@ -14,6 +18,7 @@ plugins {
     alias(libs.plugins.ktor) apply false
     alias(libs.plugins.dokka)
     alias(libs.plugins.gobley.cargo) apply false
+    alias(libs.plugins.gobley.rust) apply false
     alias(libs.plugins.gobley.uniffi) apply false
 }
 
@@ -53,6 +58,21 @@ subprojects {
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_21
                 targetCompatibility = JavaVersion.VERSION_21
+            }
+        }
+    }
+}
+
+if (System.getenv("DEVENV_PROFILE") != null) {
+    allprojects {
+        plugins.withType<NodeJsPlugin> {
+            extensions.configure<NodeJsEnvSpec> {
+                download = false
+            }
+        }
+        plugins.withType<WasmNodeJsPlugin> {
+            extensions.configure<WasmNodeJsEnvSpec> {
+                download = false
             }
         }
     }

@@ -50,3 +50,9 @@ site/dokka/
 target/
 .android-sdk/
 .android-sdk-clean/
+.android/
+
+# Devenv
+.devenv
+.devenv.*
+.pre-commit-config.yaml

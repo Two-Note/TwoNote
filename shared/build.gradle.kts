@@ -1,6 +1,7 @@
 import gobley.gradle.GobleyHost
 import gobley.gradle.cargo.dsl.android
 import gobley.gradle.cargo.dsl.jvm
+import gobley.gradle.rust.dsl.RustExtension
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -11,9 +12,16 @@ plugins {
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
     alias(libs.plugins.dokka)
+    alias(libs.plugins.gobley.rust)
     alias(libs.plugins.gobley.cargo)
     alias(libs.plugins.gobley.uniffi)
     kotlin("plugin.atomicfu") version libs.versions.kotlin.get()
+}
+
+System.getenv("DEVENV_PROFILE")?.let { devenvProfile ->
+    extensions.configure<RustExtension> {
+        toolchainDirectory.set(file("$devenvProfile/bin"))
+    }
 }
 
 kotlin {
@@ -77,6 +85,10 @@ android {
 cargo {
     // Rust crate lives in /rust/ at the repo root (one level up from :shared)
     packageDirectory = layout.projectDirectory.dir("../rust")
+    if (System.getenv("DEVENV_PROFILE") != null) {
+        // Devenv provisions every declared target before Gradle starts.
+        installTargetBeforeBuild.set(false)
+    }
 
     // Only embed the native lib for the current build host's JVM target.
     builds.jvm {

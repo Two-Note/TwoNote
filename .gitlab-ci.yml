@@ -99,7 +99,7 @@ variables:
     - mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/20.0" || true
     - rm cmdline-tools.zip
     - yes | sdkmanager --licenses > /dev/null || true
-    - yes | sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973" > /dev/null || true
+    - yes | sdkmanager --install "platforms;android-36" "build-tools;35.0.0" "ndk;27.0.12077973" > /dev/null || true
     - echo "ndk.dir=$ANDROID_HOME/ndk/27.0.12077973" > local.properties
     - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
     - git config --global --add safe.directory "$CI_PROJECT_DIR"
