@@ -38,6 +38,7 @@
     fakeroot
     binutils
     skopeo
+    python3
   ];
 
   # Environment variables

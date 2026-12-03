@@ -11,106 +11,27 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
-  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=4"
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.parallel=true"
 
 jobs:
-  build-android:
-    name: Build Android (Debug APK)
+  build-and-test:
+    name: Build & Test
     runs-on: native
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build Debug APK
-        run: devenv shell -- ./gradlew :composeApp:assembleDebug
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v3
-        with:
-          name: android-debug-${{ github.sha }}
-          path: composeApp/build/outputs/apk/debug/*.apk
-          retention-days: 7
-
-  build-desktop:
-    name: Build Desktop (.deb)
-    runs-on: native
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Package Desktop distribution
-        run: devenv shell -- ./gradlew :composeApp:packageDistributionForCurrentOS
-
-      - name: Upload Desktop artifact
-        uses: actions/upload-artifact@v3
-        with:
-          name: desktop-deb-${{ github.sha }}
-          path: composeApp/build/compose/binaries/main/deb/*.deb
-          retention-days: 7
-
-  build-server:
-    name: Build Server (PR)
-    if: github.event_name == 'pull_request'
-    runs-on: native
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build Server JAR
-        run: devenv shell -- ./gradlew :server:build -x test
-
-      - name: Upload Server artifact
-        uses: actions/upload-artifact@v3
-        with:
-          name: server-${{ github.sha }}
-          path: server/build/libs/*.jar
-          retention-days: 7
-
-  build-web-js:
-    name: Build Web JS (PR)
-    if: github.event_name == 'pull_request'
-    runs-on: native
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build JS Browser Distribution
-        run: devenv shell -- ./gradlew :composeApp:jsBrowserDistribution
-
-      - name: Upload Web JS artifact
-        uses: actions/upload-artifact@v3
-        with:
-          name: web-js-${{ github.sha }}
-          path: composeApp/build/distributions/js/
-          retention-days: 7
-
-  build-web-wasm:
-    name: Build Web Wasm (PR)
-    if: github.event_name == 'pull_request'
-    runs-on: native
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Build Wasm Browser Distribution
-        run: devenv shell -- ./gradlew :composeApp:wasmJsBrowserDistribution
-
-      - name: Upload Web Wasm artifact
-        uses: actions/upload-artifact@v3
-        with:
-          name: web-wasm-${{ github.sha }}
-          path: composeApp/build/distributions/wasm/
-          retention-days: 7
-
-  test-unit:
-    name: Unit Tests (JVM)
-    runs-on: native
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run JVM unit tests
-        run: devenv shell -- ./gradlew jvmTest :server:test
+      - name: Build and run unit tests
+        run: |
+          devenv shell -- bash -c '
+            set -euo pipefail
+            export CARGO_TARGET_DIR="$HOME/.cache/twonote-cargo-target"
+            TASKS="jvmTest :server:test :composeApp:assembleDebug :composeApp:packageDistributionForCurrentOS"
+            if [ "${{ github.event_name }}" = "pull_request" ]; then
+              TASKS="$TASKS :server:build :composeApp:jsBrowserDistribution :composeApp:wasmJsBrowserDistribution"
+            fi
+            ./gradlew $TASKS
+          '
 
       - name: Upload test reports
         if: always()
@@ -122,4 +43,4 @@ jobs:
             **/build/test-results/test*/TEST-*.xml
             **/build/test-results/testDebugUnitTest/TEST-*.xml
             **/build/reports/tests/
-          retention-days: 7
+          retention-days: 2

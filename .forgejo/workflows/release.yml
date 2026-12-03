@@ -22,7 +22,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build server installDist
-        run: devenv shell -- ./gradlew :server:installDist --no-daemon -x test
+        run: |
+          devenv shell -- bash -c '
+            set -euo pipefail
+            export CARGO_TARGET_DIR="$HOME/.cache/twonote-cargo-target"
+            ./gradlew :server:installDist --no-daemon -x test
+          '
 
       - name: Build Server OCI image with Nix
         run: |
@@ -46,6 +51,46 @@ jobs:
             skopeo copy docker-archive:result-server.tar.gz "docker://codeberg.org/twonote/twonote/server:latest"
           '
 
+      - name: Prune old Server OCI tags
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          devenv shell -- python3 - <<'EOF'
+          import json, os, urllib.parse, urllib.request
+
+          token = os.environ["PACKAGES_TOKEN"]
+          owner = "twonote"
+          pkg = "twonote/server"
+          pkg_enc = urllib.parse.quote(pkg, safe="")
+          headers = {"Authorization": f"token {token}", "Accept": "application/json"}
+
+          try:
+              req = urllib.request.Request(
+                  f"https://codeberg.org/api/v1/packages/{owner}?type=container&q={pkg_enc}&limit=100",
+                  headers=headers,
+              )
+              with urllib.request.urlopen(req) as resp:
+                  items = json.loads(resp.read().decode())
+              versions = [
+                  p for p in items
+                  if p.get("name") == pkg
+                  and p.get("version") != "latest"
+                  and not p.get("version", "").startswith("v")
+              ]
+              versions.sort(key=lambda p: p.get("created_at", ""), reverse=True)
+              for old in versions[3:]:
+                  v = urllib.parse.quote(old["version"], safe="")
+                  del_req = urllib.request.Request(
+                      f"https://codeberg.org/api/v1/packages/{owner}/container/{pkg_enc}/{v}",
+                      headers=headers,
+                      method="DELETE",
+                  )
+                  with urllib.request.urlopen(del_req):
+                      print(f"Deleted old package version: {pkg}:{old['version']}")
+          except Exception as e:
+              print(f"::warning::Failed to prune old {pkg} tags: {e}")
+          EOF
+
   package-frontend:
     name: Build & Push Frontend OCI (Nix)
     runs-on: native
@@ -54,7 +99,12 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build wasmJsBrowserDistribution
-        run: devenv shell -- ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon -x test
+        run: |
+          devenv shell -- bash -c '
+            set -euo pipefail
+            export CARGO_TARGET_DIR="$HOME/.cache/twonote-cargo-target"
+            ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon -x test
+          '
 
       - name: Build Frontend OCI image with Nix
         run: |
@@ -77,3 +127,43 @@ jobs:
             skopeo copy docker-archive:result-frontend.tar.gz "docker://codeberg.org/twonote/twonote/frontend:'"$SHORT_SHA"'"
             skopeo copy docker-archive:result-frontend.tar.gz "docker://codeberg.org/twonote/twonote/frontend:latest"
           '
+
+      - name: Prune old Frontend OCI tags
+        env:
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
+        run: |
+          devenv shell -- python3 - <<'EOF'
+          import json, os, urllib.parse, urllib.request
+
+          token = os.environ["PACKAGES_TOKEN"]
+          owner = "twonote"
+          pkg = "twonote/frontend"
+          pkg_enc = urllib.parse.quote(pkg, safe="")
+          headers = {"Authorization": f"token {token}", "Accept": "application/json"}
+
+          try:
+              req = urllib.request.Request(
+                  f"https://codeberg.org/api/v1/packages/{owner}?type=container&q={pkg_enc}&limit=100",
+                  headers=headers,
+              )
+              with urllib.request.urlopen(req) as resp:
+                  items = json.loads(resp.read().decode())
+              versions = [
+                  p for p in items
+                  if p.get("name") == pkg
+                  and p.get("version") != "latest"
+                  and not p.get("version", "").startswith("v")
+              ]
+              versions.sort(key=lambda p: p.get("created_at", ""), reverse=True)
+              for old in versions[3:]:
+                  v = urllib.parse.quote(old["version"], safe="")
+                  del_req = urllib.request.Request(
+                      f"https://codeberg.org/api/v1/packages/{owner}/container/{pkg_enc}/{v}",
+                      headers=headers,
+                      method="DELETE",
+                  )
+                  with urllib.request.urlopen(del_req):
+                      print(f"Deleted old package version: {pkg}:{old['version']}")
+          except Exception as e:
+              print(f"::warning::Failed to prune old {pkg} tags: {e}")
+          EOF
