@@ -1,0 +1,207 @@
+name: Release Containers
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=4"
+  REGISTRY: ghcr.io
+  RUST_BACKTRACE: "1"
+
+jobs:
+  package-server:
+    name: Build & Push Server Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android local.properties
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36"
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            mkdir -p .gradle/dummy-ndk
+            NDK_DIR="$PWD/.gradle/dummy-ndk"
+          fi
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "ndk.dir=$NDK_DIR"
+          } > local.properties
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-02-21
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Cache Rust builds
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build server installDist
+        run: |
+          set -euo pipefail
+          ./gradlew :server:installDist --no-daemon -x test \
+            -Dorg.gradle.jvmargs="-Xmx5g -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx4g"
+
+      - name: Stage Server Docker context
+        id: stage
+        run: |
+          set -euo pipefail
+          CTX="$(mktemp -d)"
+          mkdir -p "$CTX/app"
+          cp -a server/build/install/server/. "$CTX/app/"
+          cat <<'EOF' > "$CTX/Dockerfile"
+          FROM eclipse-temurin:21-jre
+          WORKDIR /app
+          COPY app/ .
+          EXPOSE 8081
+          ENTRYPOINT ["bin/server"]
+          EOF
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "context=$CTX" >> "$GITHUB_OUTPUT"
+          echo "image=${REGISTRY}/${REPO_LOWER}/server" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Server image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.stage.outputs.context }}
+          file: ${{ steps.stage.outputs.context }}/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            ${{ steps.stage.outputs.image }}:${{ steps.stage.outputs.short_sha }}
+            ${{ steps.stage.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+
+  package-frontend:
+    name: Build & Push Frontend Image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android local.properties
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36"
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-}}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            mkdir -p .gradle/dummy-ndk
+            NDK_DIR="$PWD/.gradle/dummy-ndk"
+          fi
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "ndk.dir=$NDK_DIR"
+          } > local.properties
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: nightly-2026-02-21
+          targets: x86_64-unknown-linux-gnu
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build wasmJsBrowserDistribution
+        run: |
+          set -euo pipefail
+          ./gradlew :composeApp:wasmJsBrowserDistribution --no-daemon -x test \
+            -Dorg.gradle.jvmargs="-Xmx5g -Dfile.encoding=UTF-8" \
+            -Dkotlin.daemon.jvmargs="-Xmx4g"
+
+      - name: Stage Frontend Docker context
+        id: stage
+        run: |
+          set -euo pipefail
+          CTX="$(mktemp -d)"
+          mkdir -p "$CTX/html"
+          cp -a composeApp/build/distributions/wasm/. "$CTX/html/"
+          find "$CTX/html" -name '*.map' -delete
+          cp docker/nginx/nginx_prod.conf "$CTX/default.conf"
+          cat <<'EOF' > "$CTX/Dockerfile"
+          FROM nginx:alpine
+          COPY default.conf /etc/nginx/conf.d/default.conf
+          COPY html/ /usr/share/nginx/html/
+          EXPOSE 80
+          EOF
+          REPO_LOWER="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "context=$CTX" >> "$GITHUB_OUTPUT"
+          echo "image=${REGISTRY}/${REPO_LOWER}/frontend" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GITHUB_SHA::8}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push Frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.stage.outputs.context }}
+          file: ${{ steps.stage.outputs.context }}/Dockerfile
+          push: true
+          provenance: false
+          tags: |
+            ${{ steps.stage.outputs.image }}:${{ steps.stage.outputs.short_sha }}
+            ${{ steps.stage.outputs.image }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
