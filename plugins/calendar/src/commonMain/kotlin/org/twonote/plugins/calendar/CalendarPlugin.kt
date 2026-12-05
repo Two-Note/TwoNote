@@ -35,7 +35,8 @@ class CalendarPlugin : Plugin {
         namespace = "org.twonote.calendar",
         version = "1.0.0",
         capabilities = listOf("org.twonote.ui.open"),
-        dependencies = listOf("org.twonote.ui@^1.0.0", "org.twonote.settings@^1.0.0")
+        dependencies = listOf("org.twonote.ui@^1.0.0", "org.twonote.settings@^1.0.0"),
+        contracts = listOf(org.twonote.api.contracts.CoreContracts.CALENDAR),
     )
 
 

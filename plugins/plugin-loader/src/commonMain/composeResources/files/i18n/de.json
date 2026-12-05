@@ -1,0 +1,7 @@
+{
+  "__locale__": "Deutsch",
+  "pluginName": "Wasm-Plugin-Loader",
+  "pluginDescription": "Lädt und verifiziert WebAssembly-Plugins dynamisch zur Laufzeit",
+  "unsignedDisabled": "Plugin '{0}' ist nicht signiert und unsignierte Wasm-Plugins sind deaktiviert.",
+  "approvalRequired": "Das Wasm-Plugin {0} ({1}) erfordert eine Vertrauensbestätigung durch den Benutzer"
+}

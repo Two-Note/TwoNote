@@ -50,6 +50,7 @@ class SyncPlugin : Plugin {
         dependencies = listOf("org.twonote.ui@^1.0.0"),
         publishedEvents = listOf("file_changed"),
         subscribedEvents = listOf("file_changed"),
+        contracts = listOf(org.twonote.api.contracts.CoreContracts.SYNC_PROVIDER),
     )
 
     private val _authCallbacks = MutableSharedFlow<PluginIntent>(replay = 1)

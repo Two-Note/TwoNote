@@ -176,7 +176,6 @@ class OpfsFileSystem : FileSystem() {
         }
         return result
     }
-
     suspend fun listAsync(dir: Path): List<Path> {
         awaitInit()
         val id = postWorkerMessage("LIST", dir.toString())

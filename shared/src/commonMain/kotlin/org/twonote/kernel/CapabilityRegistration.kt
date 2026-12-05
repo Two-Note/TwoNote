@@ -1,5 +1,6 @@
 package org.twonote.kernel
 
+import kotlinx.serialization.KSerializer
 import org.twonote.api.CapabilityVisibility
 import org.twonote.api.RequestContext
 import kotlin.reflect.KClass
@@ -20,11 +21,15 @@ import kotlin.reflect.KClass
  * runtime validation and casting.
  * @property outputType The reflected class type of the expected result, used to
  * ensure the [handler] returns the correct data format.
+ * @property inputSerializer Optional [KSerializer] for decoding JSON payloads from Wasm plugins.
+ * @property outputSerializer Optional [KSerializer] for encoding responses to JSON for Wasm plugins.
  */
 data class CapabilityRegistration(
     val handler: suspend RequestContext.(Any?) -> Any?,
     val visibility: CapabilityVisibility,
     val ownerNamespace: String,
     val inputType: KClass<*>,
-    val outputType: KClass<*>
+    val outputType: KClass<*>,
+    val inputSerializer: KSerializer<*>? = null,
+    val outputSerializer: KSerializer<*>? = null,
 )

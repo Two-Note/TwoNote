@@ -7,7 +7,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.KSerializer
 import org.twonote.api.*
+import org.twonote.api.contracts.ContractRegistration
 import org.twonote.kernel.logging.ILogger
 import kotlin.reflect.KClass
 
@@ -57,6 +59,16 @@ class CoreTwoNoteKernel(
     private val capabilities = mutableMapOf<String, CapabilityRegistration>()
 
     /**
+     * Registry of contract implementations (`contractId -> list of registrations`).
+     */
+    private val contracts = mutableMapOf<String, MutableList<ContractRegistration>>()
+
+    /**
+     * User-pinned or preferred provider namespace per contract (`contractId -> namespace`).
+     */
+    private val activeContractProviders = mutableMapOf<String, String>()
+
+    /**
      * Shared flow for events. Uses a buffer to ensure that high-frequency events
      * don't immediately block the publisher.
      */
@@ -73,7 +85,19 @@ class CoreTwoNoteKernel(
         outputType: KClass<*>,
         handler: suspend RequestContext.(Any?) -> Any?
     ) {
-        registerInternal(name, visibility, "org.twonote.system", inputType, outputType, handler)
+        registerInternal<Any?, Any?>(name, visibility, "org.twonote.system", inputType, outputType, null, null, handler)
+    }
+
+    override suspend fun registerCapabilityWithSerializers(
+        name: String,
+        visibility: CapabilityVisibility,
+        inputType: KClass<*>,
+        outputType: KClass<*>,
+        inputSerializer: KSerializer<*>?,
+        outputSerializer: KSerializer<*>?,
+        handler: suspend RequestContext.(Any?) -> Any?
+    ) {
+        registerInternal(name, visibility, "org.twonote.system", inputType, outputType, inputSerializer, outputSerializer, handler)
     }
 
     /**
@@ -86,9 +110,11 @@ class CoreTwoNoteKernel(
         inputType: KClass<*>,
         outputType: KClass<*>,
         ownerNamespace: String,
+        inputSerializer: KSerializer<*>? = null,
+        outputSerializer: KSerializer<*>? = null,
         handler: suspend RequestContext.(Any?) -> Any?
     ) {
-        registerInternal(name, visibility, ownerNamespace, inputType, outputType, handler)
+        registerInternal(name, visibility, ownerNamespace, inputType, outputType, inputSerializer, outputSerializer, handler)
     }
 
     /**
@@ -104,6 +130,8 @@ class CoreTwoNoteKernel(
         ownerNamespace: String,
         inputType: KClass<*>,
         outputType: KClass<*>,
+        inputSerializer: KSerializer<*>? = null,
+        outputSerializer: KSerializer<*>? = null,
         handler: suspend RequestContext.(I) -> O
     ) {
         kernelMutex.withLock {
@@ -112,7 +140,15 @@ class CoreTwoNoteKernel(
                 handler(this, payload as I)
             }
 
-            capabilities[name] = CapabilityRegistration(erasedHandler, visibility, ownerNamespace, inputType, outputType)
+            capabilities[name] = CapabilityRegistration(
+                handler = erasedHandler,
+                visibility = visibility,
+                ownerNamespace = ownerNamespace,
+                inputType = inputType,
+                outputType = outputType,
+                inputSerializer = inputSerializer ?: BuiltInCapabilitySerializers.find<Any>(inputType),
+                outputSerializer = outputSerializer ?: BuiltInCapabilitySerializers.find<Any>(outputType),
+            )
         }
     }
 
@@ -134,19 +170,45 @@ class CoreTwoNoteKernel(
         expectedResultType: KClass<*>
     ): R {
         val fullAction = "$targetNamespace.$action"
-        val reg = capabilities[fullAction] ?: throw IllegalArgumentException("Not found")
+        val reg = kernelMutex.withLock { capabilities[fullAction] } ?: throw IllegalArgumentException("Not found")
 
-        if (!reg.inputType.isInstance(payload)) {
+        val isJsonCall = payload is JsonCapabilityPayload
+        val effectivePayload: Any = if (isJsonCall) {
+            decodeJsonInput(fullAction, reg, payload.rawJson)
+        } else if (
+            reg.inputType == String::class &&
+            payload !is String &&
+            payload !is Number &&
+            payload !is Boolean &&
+            payload !is Char
+        ) {
+            encodeToJsonString(fullAction, payload)
+        } else {
+            payload
+        }
+
+        if (!reg.inputType.isInstance(effectivePayload)) {
             throw IllegalArgumentException(
-                "Type Mismatch for $fullAction: Expected ${reg.inputType.simpleName} but got ${payload::class.simpleName}"
+                "Type Mismatch for $fullAction: Expected ${reg.inputType.simpleName} but got ${effectivePayload::class.simpleName}"
             )
         }
 
-        val result = reg.handler.invoke(context, payload)
+        val result = reg.handler.invoke(context, effectivePayload)
+
+        if (isJsonCall && expectedResultType == JsonCapabilityPayload::class) {
+            @Suppress("UNCHECKED_CAST")
+            return JsonCapabilityPayload(encodeJsonOutput(fullAction, reg, result)) as R
+        }
 
         if (result == null) {
             @Suppress("UNCHECKED_CAST")
             return null as R
+        }
+
+        if (reg.outputType == String::class && expectedResultType != String::class && result is String) {
+            val decoded = decodeJsonResult(fullAction, expectedResultType, result)
+            @Suppress("UNCHECKED_CAST")
+            return decoded as R
         }
 
         if (!expectedResultType.isInstance(result)) {
@@ -158,6 +220,113 @@ class CoreTwoNoteKernel(
 
         @Suppress("UNCHECKED_CAST")
         return result as R
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun decodeJsonInput(fullAction: String, reg: CapabilityRegistration, rawJson: String): Any {
+        return when {
+            reg.inputType == String::class -> rawJson
+            reg.inputType == Unit::class -> Unit
+            reg.inputSerializer != null -> {
+                val ser = reg.inputSerializer as KSerializer<Any>
+                kernelJson.decodeFromString(ser, rawJson)
+            }
+            else -> throw IllegalArgumentException(
+                "Capability $fullAction does not support JSON input (${reg.inputType.simpleName} is not serializable)"
+            )
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun encodeJsonOutput(fullAction: String, reg: CapabilityRegistration, result: Any?): String {
+        if (result == null || result is Unit) return ""
+        if (result is String) return result
+        val ser = (reg.outputSerializer ?: BuiltInCapabilitySerializers.find<Any>(result::class)) as? KSerializer<Any>
+            ?: throw IllegalArgumentException(
+                "Capability $fullAction does not support JSON output (${result::class.simpleName} is not serializable)"
+            )
+        return kernelJson.encodeToString(ser, result)
+    }
+
+    private fun encodeToJsonString(fullAction: String, payload: Any): String {
+        if (payload is Unit) return ""
+        val ser = BuiltInCapabilitySerializers.find<Any>(payload::class)
+            ?: throw IllegalArgumentException(
+                "Cannot serialize ${payload::class.simpleName} to JSON for $fullAction"
+            )
+        return kernelJson.encodeToString(ser, payload)
+    }
+
+    private fun decodeJsonResult(fullAction: String, expectedType: KClass<*>, rawJson: String): Any {
+        if (expectedType == Unit::class) return Unit
+        val ser = BuiltInCapabilitySerializers.find<Any>(expectedType)
+            ?: throw IllegalArgumentException(
+                "Cannot deserialize JSON response from $fullAction into ${expectedType.simpleName}"
+            )
+        return kernelJson.decodeFromString(ser, rawJson)
+    }
+
+    suspend fun registerContractImplementation(
+        contractId: String,
+        namespace: String,
+        priority: Int = 0
+    ) {
+        kernelMutex.withLock {
+            val list = contracts.getOrPut(contractId) { mutableListOf() }
+            val existingIdx = list.indexOfFirst { it.namespace == namespace }
+            if (existingIdx >= 0) {
+                list[existingIdx] = ContractRegistration(contractId, namespace, priority)
+            } else {
+                list.add(ContractRegistration(contractId, namespace, priority))
+            }
+        }
+    }
+
+    suspend fun setActiveContractProvider(contractId: String, namespace: String): Boolean {
+        return kernelMutex.withLock {
+            val registered = contracts[contractId]?.any { it.namespace == namespace } == true
+            if (registered) {
+                activeContractProviders[contractId] = namespace
+            }
+            registered
+        }
+    }
+
+    suspend fun resolveContractProviders(contractId: String): List<String> {
+        return kernelMutex.withLock {
+            val providers = contracts[contractId]
+                ?.sortedByDescending { it.priority }
+                ?.map { it.namespace }
+                ?: return@withLock emptyList()
+            val active = activeContractProviders[contractId]
+            if (active != null && active in providers) {
+                listOf(active) + providers.filter { it != active }
+            } else {
+                providers
+            }
+        }
+    }
+
+    suspend fun snapshotContracts(): Pair<Map<String, List<String>>, Map<String, String>> {
+        return kernelMutex.withLock {
+            val map = contracts.mapValues { (_, list) ->
+                list.sortedByDescending { it.priority }.map { it.namespace }
+            }
+            map to activeContractProviders.toMap()
+        }
+    }
+
+    suspend fun unregisterContractsFor(namespace: String) {
+        kernelMutex.withLock {
+            contracts.values.forEach { list -> list.removeAll { it.namespace == namespace } }
+            activeContractProviders.entries.removeAll { it.value == namespace }
+        }
+    }
+
+    suspend fun unregisterCapabilitiesFor(namespace: String) {
+        kernelMutex.withLock {
+            capabilities.entries.removeAll { it.value.ownerNamespace == namespace }
+        }
     }
 
     /**
@@ -215,8 +384,8 @@ class CoreTwoNoteKernel(
      * Retrieves a registration from the map.
      * Used by [NamespacedTwoNoteKernel] to check [CapabilityVisibility] before dispatching.
      */
-    internal fun getRegistration(name: String): CapabilityRegistration? {
-        return capabilities[name]
+    internal suspend fun getRegistration(name: String): CapabilityRegistration? {
+        return kernelMutex.withLock { capabilities[name] }
     }
 
     /**

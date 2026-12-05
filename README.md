@@ -45,12 +45,16 @@ The project follows a **microkernel (plugin-based) architecture** where almost a
 
 ## Creating a Plugin
 
-To create a new plugin:
+### Native Kotlin Multiplatform Plugins
+To create a built-in plugin:
 
 1. Create a new module under `/plugins`
 2. Implement the `Plugin` or `AutoPlugin` interface
-3. Define your plugin's `PluginManifest` with metadata and capabilities
+3. Define your plugin's `PluginMeta` with metadata and capabilities
 4. The plugin will be automatically discovered by the plugin processor
+
+### Dynamic WebAssembly (Rust) Plugins
+See [docs/wasm-plugins.md](./docs/wasm-plugins.md) for a full guide on building, translating (`plugin_i18n`), signing, and installing Rust Wasm plugins using `twonote-wasm-sdk`.
 
 ## Building and Running
 

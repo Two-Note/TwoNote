@@ -1,0 +1,7 @@
+{
+  "__locale__": "English",
+  "pluginName": "Wasm Plugin Loader",
+  "pluginDescription": "Dynamically loads and verifies WebAssembly plugins at runtime",
+  "unsignedDisabled": "Plugin '{0}' is unsigned and unsigned Wasm plugins are disabled.",
+  "approvalRequired": "Wasm plugin {0} ({1}) requires user trust approval"
+}

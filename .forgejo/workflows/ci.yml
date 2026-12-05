@@ -26,6 +26,9 @@ jobs:
           devenv shell -- bash -c '
             set -euo pipefail
             export CARGO_TARGET_DIR="$HOME/.cache/twonote-cargo-target"
+            test-wasm-sdk
+            mkdir -p plugins/plugin-loader/src/jvmTest/resources
+            cp "$CARGO_TARGET_DIR/wasm32-unknown-unknown/release/examples/test_plugin.wasm" plugins/plugin-loader/src/jvmTest/resources/test_plugin.wasm
             TASKS="jvmTest :server:test :composeApp:assembleDebug :composeApp:packageDistributionForCurrentOS"
             if [ "${{ github.event_name }}" = "pull_request" ]; then
               TASKS="$TASKS :server:build :composeApp:jsBrowserDistribution :composeApp:wasmJsBrowserDistribution"

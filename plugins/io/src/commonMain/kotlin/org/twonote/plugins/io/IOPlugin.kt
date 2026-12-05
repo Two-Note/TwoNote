@@ -67,12 +67,25 @@ class IOPlugin: Plugin {
         // HELPER: GLOBAL SCOPE
         // ==========================================
 
-        fun resolveGlobalPath(rawPath: String): Path {
-            val root = HostEnv.globalDir.toString().toPath()
+        fun isWithinRoot(root: Path, target: Path): Boolean {
+            val rootStr = root.normalized().toString().trimEnd('/', '\\')
+            val targetStr = target.normalized().toString()
+            return targetStr == rootStr ||
+                targetStr.startsWith("$rootStr/") ||
+                targetStr.startsWith("$rootStr\\")
+        }
+
+        fun resolveGlobalPath(rawPath: String, callerNamespace: String): Path {
+            val root = HostEnv.globalDir.toString().toPath().normalized()
             val target = (root / rawPath).normalized()
 
-            if (!target.toString().startsWith(root.toString())) {
+            if (!isWithinRoot(root, target)) {
                 throw SecurityException("Global access denied: Path escapes root directory.")
+            }
+
+            val pluginsRoot = (root / "plugins").normalized()
+            if (isWithinRoot(pluginsRoot, target) && callerNamespace != "org.twonote.plugin-loader" && callerNamespace != "org.twonote.system") {
+                throw SecurityException("Global access denied: 'plugins/' directory is restricted to the plugin loader.")
             }
 
             return target
@@ -98,10 +111,10 @@ class IOPlugin: Plugin {
             action: String,
             block: suspend (Path) -> T
         ): T {
-            val root = getWorkspaceRoot()
+            val root = getWorkspaceRoot().normalized()
             val target = (root / rawPath).normalized()
 
-            if (!target.toString().startsWith(root.toString())) {
+            if (!isWithinRoot(root, target)) {
                 throw SecurityException("Workspace access denied: Path escapes workspace directory.")
             }
 
@@ -117,29 +130,37 @@ class IOPlugin: Plugin {
         // ==========================================
 
         kernel.registerCapability<FileOperation, List<String>>("global.list", CapabilityVisibility.PROTECTED) { req ->
-            fs.listAsync(resolveGlobalPath(req.path)).map { it.name }
+            fs.listAsync(resolveGlobalPath(req.path, callerNamespace)).map { it.name }
         }
 
         kernel.registerCapability<FileOperation, String>("global.read", CapabilityVisibility.PROTECTED) { req ->
-            fs.readAsync(resolveGlobalPath(req.path)).decodeToString()
+            fs.readAsync(resolveGlobalPath(req.path, callerNamespace)).decodeToString()
+        }
+
+        kernel.registerCapability<FileOperation, ByteArray>("global.read_raw", CapabilityVisibility.PROTECTED) { req ->
+            fs.readAsync(resolveGlobalPath(req.path, callerNamespace))
         }
 
         kernel.registerCapability<FileWriteRequest, Unit>("global.write", CapabilityVisibility.PROTECTED) { req ->
-            fs.writeAsync(resolveGlobalPath(req.path), req.content.encodeToByteArray())
+            fs.writeAsync(resolveGlobalPath(req.path, callerNamespace), req.content.encodeToByteArray())
+        }
+
+        kernel.registerCapability<FileWriteBytesRequest, Unit>("global.write_raw", CapabilityVisibility.PROTECTED) { req ->
+            fs.writeAsync(resolveGlobalPath(req.path, callerNamespace), req.content)
         }
 
         kernel.registerCapability<FileRenameRequest, Unit>("global.rename", CapabilityVisibility.PROTECTED) { req ->
-            val from = resolveGlobalPath(req.from)
-            val to = resolveGlobalPath(req.to)
+            val from = resolveGlobalPath(req.from, callerNamespace)
+            val to = resolveGlobalPath(req.to, callerNamespace)
             fs.atomicMove(from, to)
         }
 
         kernel.registerCapability<FileOperation, Unit>("global.delete", CapabilityVisibility.PROTECTED) { req ->
-            fs.deleteAsync(resolveGlobalPath(req.path))
+            fs.deleteAsync(resolveGlobalPath(req.path, callerNamespace))
         }
 
         kernel.registerCapability<FileOperation, Unit>("global.mkdir", CapabilityVisibility.PROTECTED) { req ->
-            fs.createDirectory(resolveGlobalPath(req.path))
+            fs.createDirectory(resolveGlobalPath(req.path, callerNamespace))
         }
 
         // ==========================================
@@ -161,6 +182,12 @@ class IOPlugin: Plugin {
         kernel.registerCapability<FileOperation, String>("workspace.read", CapabilityVisibility.PROTECTED) { req ->
             executeInWorkspace(req.path, "read") { target ->
                 fs.readAsync(target).decodeToString()
+            }
+        }
+
+        kernel.registerCapability<FileOperation, ByteArray>("workspace.read_raw", CapabilityVisibility.PROTECTED) { req ->
+            executeInWorkspace(req.path, "read") { target ->
+                fs.readAsync(target)
             }
         }
 

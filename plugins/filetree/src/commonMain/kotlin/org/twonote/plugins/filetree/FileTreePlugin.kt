@@ -39,6 +39,7 @@ class FileTreePlugin : Plugin {
             "org.twonote.io.workspace.currentRoot",
         ),
         subscribedEvents = listOf("file_changed"),
+        contracts = listOf(org.twonote.api.contracts.CoreContracts.FILE_TREE),
         dependencies = listOf(
             "org.twonote.ui@^1.0.0",
             "org.twonote.editor@^1.0.0",

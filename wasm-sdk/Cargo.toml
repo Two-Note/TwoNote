@@ -1,0 +1,13 @@
+[workspace]
+members = [
+    "twonote-wasm-sdk",
+    "twonote-wasm-macros",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["TwoNote Contributors"]
+license = "MIT"
+repository = "https://github.com/anomalyco/TwoNote"

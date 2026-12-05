@@ -30,6 +30,7 @@ package org.twonote.api.plugin
  * Note: You always have implicit permission to listen to topics starting with
  * your own namespace; you do not need to list them here. Supports wildcards via [org.twonote.api.TopicMatcher]
  * @property capabilities A list of required permission patterns. Supports wildcards via [org.twonote.api.TopicMatcher].
+ * @property contracts A list of contract IDs (e.g. [org.twonote.api.contracts.CoreContracts]) that this plugin implements.
  */
 data class PluginMeta(
     val name: String,
@@ -40,4 +41,5 @@ data class PluginMeta(
     val publishedEvents: List<String> = emptyList(),
     val subscribedEvents: List<String> = emptyList(),
     val capabilities: List<String> = emptyList(),
+    val contracts: List<String> = emptyList(),
 )

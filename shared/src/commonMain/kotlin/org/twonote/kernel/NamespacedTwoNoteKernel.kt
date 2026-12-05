@@ -3,6 +3,7 @@ package org.twonote.kernel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.serialization.KSerializer
 import org.twonote.api.*
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.kernel.logging.logKernelRequest
@@ -57,14 +58,28 @@ class NamespacedTwoNoteKernel(
         outputType: KClass<*>,
         handler: suspend RequestContext.(Any?) -> Any?
     ) {
+        registerCapabilityWithSerializers(name, visibility, inputType, outputType, null, null, handler)
+    }
+
+    override suspend fun registerCapabilityWithSerializers(
+        name: String,
+        visibility: CapabilityVisibility,
+        inputType: KClass<*>,
+        outputType: KClass<*>,
+        inputSerializer: KSerializer<*>?,
+        outputSerializer: KSerializer<*>?,
+        handler: suspend RequestContext.(Any?) -> Any?
+    ) {
         val namespacedName = name.namespaced()
 
-        rootKernel.registerInternal(
+        rootKernel.registerCapabilityInternal(
             name = namespacedName,
             visibility = visibility,
             ownerNamespace = metadata.namespace,
             inputType = inputType,
             outputType = outputType,
+            inputSerializer = inputSerializer,
+            outputSerializer = outputSerializer,
             handler = handler
         )
 
@@ -126,6 +141,64 @@ class NamespacedTwoNoteKernel(
         return result
     }
 
+    override suspend fun sendRequestJson(
+        targetNamespace: String,
+        action: String,
+        jsonPayload: String
+    ): Result<String> {
+        val fullAction = "$targetNamespace.$action"
+        val ctx = RequestContext(metadata.namespace)
+
+        val result = runCatching {
+            val registration = rootKernel.getRegistration(fullAction)
+                ?: throw IllegalArgumentException("Capability not found: $fullAction")
+
+            val isSelf = targetNamespace == metadata.namespace
+            val isAllowedByMetadata = TopicMatcher.isAllowed(fullAction, metadata.capabilities)
+
+            when (registration.visibility) {
+                CapabilityVisibility.PUBLIC -> {}
+                CapabilityVisibility.PROTECTED -> {
+                    if (!isSelf && !isAllowedByMetadata) {
+                        throw SecurityException(
+                            "Access Denied: Plugin '${metadata.name}' requested PROTECTED capability " +
+                                    "'$fullAction', but it's not in its metadata."
+                        )
+                    }
+                }
+                CapabilityVisibility.PRIVATE -> {
+                    if (!isSelf) {
+                        throw SecurityException(
+                            "Access Denied: Capability '$fullAction' is PRIVATE to ${registration.ownerNamespace}."
+                        )
+                    }
+                }
+            }
+
+            rootKernel.dispatchRequest<JsonCapabilityPayload>(
+                targetNamespace = targetNamespace,
+                action = action,
+                context = ctx,
+                payload = JsonCapabilityPayload(jsonPayload),
+                expectedResultType = JsonCapabilityPayload::class
+            ).rawJson
+        }
+
+        context(ctx) {
+            logKernelRequest(fullAction, result, rootKernel.logger)
+        }
+
+        return result
+    }
+
+    override suspend fun registerContract(contractId: String, priority: Int) {
+        rootKernel.registerContractImplementation(contractId, metadata.namespace, priority)
+    }
+
+    override suspend fun resolveContract(contractId: String): List<String> {
+        return rootKernel.resolveContractProviders(contractId)
+    }
+
     /**
      * Publishes an event only if authorized.
      *
@@ -184,11 +257,12 @@ class NamespacedTwoNoteKernel(
      * cancels all active subscriptions to prevent memory leaks and "ghost"
      * event processing.
      */
-    fun teardown() {
+    suspend fun teardown() {
         val subsToCancel = activeSubscriptions.value
         activeSubscriptions.value = emptyList()
         subsToCancel.forEach { it.cancel() }
 
         registeredCapabilities.value = emptyList()
+        rootKernel.unregisterCapabilitiesFor(metadata.namespace)
     }
 }

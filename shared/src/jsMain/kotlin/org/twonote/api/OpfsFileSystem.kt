@@ -101,7 +101,6 @@ class OpfsFileSystem : FileSystem() {
         val filesArray = response.list.unsafeCast<Array<String>>()
         return filesArray.map { it.toPath() }
     }
-
     suspend fun listAsync(dir: Path): List<Path> {
         val response = sendMessageAndAwaitResponse("LIST", dir.toString())
 

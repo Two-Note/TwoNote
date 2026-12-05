@@ -7,6 +7,7 @@ import kotlinx.serialization.Serializable
  *
  * @param path The relative path within the storage scope (global or workspace).
  */
+@Serializable
 data class FileOperation(val path: String)
 
 /**
@@ -15,6 +16,7 @@ data class FileOperation(val path: String)
  * @param path The destination path relative to the scope root.
  * @param content The UTF-8 string data to persist.
  */
+@Serializable
 data class FileWriteRequest(val path: String, val content: String)
 
 /**
@@ -49,6 +51,7 @@ data class FileWriteBytesRequest(val path: String, val content: ByteArray) {
  * @param from The current path of the source file.
  * @param to The target destination path.
  */
+@Serializable
 data class FileRenameRequest(val from: String, val to: String)
 
 /**
@@ -59,6 +62,7 @@ data class FileRenameRequest(val from: String, val to: String)
  * @param source The namespace of the plugin that triggered the change, or null when emitted
  *   by the IO plugin itself (i.e. originating from user or editor action).
  */
+@Serializable
 data class FileEvent(val action: String, val path: String, val source: String? = null)
 
 /**

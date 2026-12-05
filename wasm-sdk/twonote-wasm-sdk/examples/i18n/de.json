@@ -1,0 +1,8 @@
+{
+  "__locale__": "Deutsch",
+  "plugin.name": "Zähler",
+  "open_counter": "Zähler öffnen",
+  "title": "Wasm-Zähler-Plugin",
+  "count_label": "Anzahl: {0}",
+  "reset": "Zurücksetzen"
+}

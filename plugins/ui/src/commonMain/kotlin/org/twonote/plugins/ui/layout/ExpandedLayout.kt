@@ -331,8 +331,14 @@ fun ExpandedLayout(uiManager: UIManager) {
                 Box(modifier = Modifier.fillMaxSize().padding(all = 8.dp)) {
                     val activeTab = uiManager.getActiveCenterTab()
                     if (activeTab != null) {
-                        SelectionContainer {
-                            activeTab.factory.Render(activeTab.context)
+                        androidx.compose.runtime.key(activeTab.id) {
+                            if (activeTab.id == "twonote-plugin-store-tab") {
+                                activeTab.factory.Render(activeTab.context)
+                            } else {
+                                SelectionContainer {
+                                    activeTab.factory.Render(activeTab.context)
+                                }
+                            }
                         }
                     } else {
                         Text(translations[I18nKeys.noOpenFiles], modifier = Modifier.align(Alignment.Center))

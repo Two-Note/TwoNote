@@ -107,7 +107,8 @@ class EditorPlugin : Plugin {
             "org.twonote.ui.tab.closed",
             "file_changed",
             "plugin_unloaded",
-        )
+        ),
+        contracts = listOf(org.twonote.api.contracts.CoreContracts.EDITOR_LAYER),
     )
 
     override suspend fun load(kernel: TwoNoteKernel) {

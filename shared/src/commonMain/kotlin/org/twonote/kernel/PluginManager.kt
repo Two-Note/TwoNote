@@ -2,12 +2,19 @@ package org.twonote.kernel
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import okio.FileSystem
 import org.twonote.api.CapabilityVisibility
-import org.twonote.api.RequestContext
 import org.twonote.api.DefaultFileSystem
 import org.twonote.api.HostEnv
 import org.twonote.api.HostEnvironment
+import org.twonote.api.RequestContext
+import org.twonote.api.SecurityException
+import org.twonote.api.contracts.ContractProviderInfo
+import org.twonote.api.contracts.ContractRegistration
+import org.twonote.api.contracts.ContractResolutionRequest
+import org.twonote.api.contracts.SetActiveContractRequest
 import org.twonote.api.existsAsync
 import org.twonote.api.readAsync
 import org.twonote.api.writeAsync
@@ -55,6 +62,8 @@ class PluginManager(
      * kernel instance to prevent it from spoofing other namespaces.
      */
     private val pluginWrappers = mutableMapOf<String, NamespacedTwoNoteKernel>()
+
+    private val dynamicNamespaces = mutableSetOf<String>()
 
     /**
      * Bootstraps the engine with an initial set of discovered plugins.
@@ -132,7 +141,7 @@ class PluginManager(
 
         kernel.registerCapabilityInternal(
             name = "org.twonote.system.load_dynamic_plugin",
-            visibility = CapabilityVisibility.PUBLIC,
+            visibility = CapabilityVisibility.PROTECTED,
             ownerNamespace = "org.twonote.system",
             inputType = Plugin::class,
             outputType = String::class
@@ -156,6 +165,85 @@ class PluginManager(
             dispatchIntent(rawUri)
         }
 
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.register_contract",
+            visibility = CapabilityVisibility.PUBLIC,
+            ownerNamespace = "org.twonote.system",
+            inputType = ContractRegistration::class,
+            outputType = Boolean::class,
+        ) { payload ->
+            val reg = payload as? ContractRegistration ?: return@registerCapabilityInternal false
+            kernel.registerContractImplementation(reg.contractId, callerNamespace, reg.priority)
+            true
+        }
+
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.resolve_contract",
+            visibility = CapabilityVisibility.PUBLIC,
+            ownerNamespace = "org.twonote.system",
+            inputType = ContractResolutionRequest::class,
+            outputType = List::class,
+            outputSerializer = BuiltInCapabilitySerializers.stringListSerializer,
+        ) { payload ->
+            val req = payload as? ContractResolutionRequest ?: return@registerCapabilityInternal emptyList<String>()
+            kernel.resolveContractProviders(req.contractId)
+        }
+
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.set_active_contract",
+            visibility = CapabilityVisibility.PROTECTED,
+            ownerNamespace = "org.twonote.system",
+            inputType = SetActiveContractRequest::class,
+            outputType = Boolean::class,
+        ) { payload ->
+            val req = payload as? SetActiveContractRequest ?: return@registerCapabilityInternal false
+            kernel.setActiveContractProvider(req.contractId, req.namespace)
+        }
+
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.list_contract_providers",
+            visibility = CapabilityVisibility.PUBLIC,
+            ownerNamespace = "org.twonote.system",
+            inputType = String::class,
+            outputType = List::class,
+            outputSerializer = ListSerializer(ContractProviderInfo.serializer()),
+        ) { payload ->
+            val filterContractId = (payload as? String)?.takeIf { it.isNotBlank() }
+            val (contractMap, activeMap) = kernel.snapshotContracts()
+            managerMutex.withLock {
+                val entries = if (filterContractId != null) {
+                    listOfNotNull(filterContractId to (contractMap[filterContractId] ?: emptyList()))
+                } else {
+                    contractMap.entries.map { it.key to it.value }
+                }
+                entries.flatMap { (contractId, namespaces) ->
+                    val activeNs = activeMap[contractId] ?: namespaces.firstOrNull()
+                    namespaces.mapNotNull { ns ->
+                        val meta = plugins[ns]?.metadata ?: return@mapNotNull null
+                        ContractProviderInfo(
+                            contractId = contractId,
+                            namespace = ns,
+                            name = meta.name,
+                            version = meta.version,
+                            isActive = ns == activeNs,
+                            isDynamic = ns in dynamicNamespaces,
+                        )
+                    }
+                }
+            }
+        }
+
+        kernel.registerCapabilityInternal(
+            name = "org.twonote.system.unload_dynamic_plugin",
+            visibility = CapabilityVisibility.PROTECTED,
+            ownerNamespace = "org.twonote.system",
+            inputType = String::class,
+            outputType = Boolean::class,
+        ) { payload ->
+            val namespace = payload as? String ?: return@registerCapabilityInternal false
+            unloadDynamicPlugin(namespace)
+        }
+
         discoveredPlugins.forEach { plugin ->
             addPlugin(plugin)
         }
@@ -172,8 +260,43 @@ class PluginManager(
      * If its dependencies are met, it will transition to [PluginState.ACTIVE].
      */
     suspend fun loadDynamicPlugin(plugin: Plugin) {
+        val ns = plugin.metadata.namespace
+        managerMutex.withLock {
+            if (ns in RESERVED_CORE_NAMESPACES || (plugins.containsKey(ns) && ns !in dynamicNamespaces)) {
+                throw SecurityException("Cannot load dynamic plugin with reserved or built-in namespace '$ns'")
+            }
+        }
         val safePlugin = addPlugin(plugin)
-        evaluateAndBoot(safePlugin.metadata.namespace)
+        managerMutex.withLock { dynamicNamespaces.add(safePlugin.metadata.namespace) }
+        evaluateAndBoot(safePlugin.metadata.namespace, rethrowOnFailure = true)
+    }
+
+    companion object {
+        private val RESERVED_CORE_NAMESPACES = setOf(
+            "org.twonote.system",
+            "org.twonote.io",
+            "org.twonote.ui",
+            "org.twonote.settings",
+            "org.twonote.plugin-loader",
+            "org.twonote.plugin-store",
+        )
+    }
+
+    /**
+     * Unloads a plugin at runtime, tearing down its kernel proxy, subscriptions, and contracts.
+     */
+    suspend fun unloadDynamicPlugin(namespace: String): Boolean {
+        val (safePlugin, wrapper) = managerMutex.withLock {
+            dynamicNamespaces.remove(namespace)
+            val plugin = plugins.remove(namespace) ?: return false
+            val wrap = pluginWrappers.remove(namespace)
+            Pair(plugin, wrap)
+        }
+        runCatching { safePlugin.unload() }
+        wrapper?.teardown()
+        kernel.unregisterContractsFor(namespace)
+        kernel.publishEvent("plugin_unloaded", namespace)
+        return true
     }
 
 
@@ -230,7 +353,8 @@ class PluginManager(
             capabilities = rawMeta.capabilities.toList(),
             publishedEvents = rawMeta.publishedEvents.toList(),
             subscribedEvents = rawMeta.subscribedEvents.toList(),
-            dependencies = rawMeta.dependencies.toList()
+            dependencies = rawMeta.dependencies.toList(),
+            contracts = rawMeta.contracts.toList(),
         )
 
         val safePlugin = TrustedPluginWrapper(plugin, trustedMeta)
@@ -252,7 +376,7 @@ class PluginManager(
      *
      * @param namespace The unique ID of the plugin to evaluate.
      */
-    private suspend fun evaluateAndBoot(namespace: String) {
+    private suspend fun evaluateAndBoot(namespace: String, rethrowOnFailure: Boolean = false) {
         val safePlugin = managerMutex.withLock { plugins[namespace] } ?: return
         if (safePlugin.state != PluginState.REGISTERED) return
 
@@ -285,6 +409,7 @@ class PluginManager(
             loadPlugin(namespace)
         } catch (e: Exception) {
             kernel.logger.e("FATAL: Plugin $namespace crashed during load: ${e.message}", context = "org.twonote.kernel")
+            if (rethrowOnFailure) throw e
             return
         }
 
@@ -302,6 +427,9 @@ class PluginManager(
         }
         namespacedKernel ?: return
         safePlugin?.load(namespacedKernel)
+        safePlugin?.metadata?.contracts?.forEach { contractId ->
+            kernel.registerContractImplementation(contractId, namespace)
+        }
     }
 
     /**

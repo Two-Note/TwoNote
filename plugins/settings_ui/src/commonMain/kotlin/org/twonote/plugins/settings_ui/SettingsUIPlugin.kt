@@ -41,6 +41,7 @@ class SettingsUIPlugin : Plugin {
             "org.twonote.ui.open",     // Permission to inject UI components
             "org.twonote.info.*",      // Permission to invoke info plugin
         ),
+        contracts = listOf(org.twonote.api.contracts.CoreContracts.SETTINGS_UI),
     )
 
     override suspend fun load(kernel: TwoNoteKernel) {

@@ -1,6 +1,7 @@
 package org.twonote.api
 
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.KSerializer
 import kotlin.reflect.KClass
 
 /**
@@ -72,6 +73,48 @@ interface TwoNoteKernel {
         outputType: KClass<*>,
         handler: suspend RequestContext.(Any?) -> Any?
     )
+
+    /**
+     * Low-level capability registration with optional [KSerializer]s for JSON boundary bridging.
+     *
+     * @suppress
+     */
+    suspend fun registerCapabilityWithSerializers(
+        name: String,
+        visibility: CapabilityVisibility,
+        inputType: KClass<*>,
+        outputType: KClass<*>,
+        inputSerializer: KSerializer<*>?,
+        outputSerializer: KSerializer<*>?,
+        handler: suspend RequestContext.(Any?) -> Any?
+    ) {
+        registerCapabilityInternal(name, visibility, inputType, outputType, handler)
+    }
+
+    /**
+     * Invokes a capability using a raw JSON payload and returns a JSON-encoded response.
+     * Used by cross-boundary runtimes such as the Wasm plugin bridge.
+     */
+    suspend fun sendRequestJson(
+        targetNamespace: String,
+        action: String,
+        jsonPayload: String
+    ): Result<String> = sendRequestInternal(
+        targetNamespace = targetNamespace,
+        action = action,
+        payload = jsonPayload,
+        resultType = String::class
+    )
+
+    /**
+     * Registers this plugin as an implementation of a named [contractId] (e.g. [org.twonote.api.contracts.CoreContracts]).
+     */
+    suspend fun registerContract(contractId: String, priority: Int = 0) {}
+
+    /**
+     * Resolves active provider namespaces for [contractId], ordered by active selection then descending priority.
+     */
+    suspend fun resolveContract(contractId: String): List<String> = emptyList()
 
     /**
      * Low-level capability invocation.

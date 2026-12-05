@@ -5,7 +5,7 @@ plugins {
     alias(libs.plugins.androidLibrary)
     alias(libs.plugins.ksp)
     alias(libs.plugins.dokka)
-    alias(libs.plugins.kotlinx.serialization)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {

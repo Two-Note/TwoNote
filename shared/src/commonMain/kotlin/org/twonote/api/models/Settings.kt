@@ -88,6 +88,7 @@ data class SettingsSchema(
  * @property key The setting key within the caller's namespace.
  * @property scope Whether to read from global or workspace storage.
  */
+@Serializable
 data class SettingRequest(
     val key: String,
     val scope: SettingScope = SettingScope.GLOBAL,

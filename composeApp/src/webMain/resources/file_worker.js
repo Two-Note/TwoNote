@@ -95,7 +95,7 @@ self.onmessage = async (event) => {
                 break;
             }
 
-            case 'LIST':
+            case 'LIST': {
                 if (!root) {
                     throw new Error('OPFS not initialized');
                 }
@@ -111,6 +111,7 @@ self.onmessage = async (event) => {
                 }
                 self.postMessage({ id, list });
                 break;
+            }
 
             case 'LIST_RECURSIVE': {
                 if (!root) throw new Error('OPFS not initialized');

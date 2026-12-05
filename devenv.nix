@@ -205,10 +205,112 @@
       echo "✅ Rust tests passed!"
     '';
 
+    test-wasm-sdk.exec = ''
+      set -euo pipefail
+      echo "🦀 Running Rust wasm-sdk unit tests and building wasm32 examples..."
+      cargo build --manifest-path wasm-sdk/Cargo.toml --release --target wasm32-unknown-unknown --examples
+      cargo test --manifest-path wasm-sdk/Cargo.toml
+      echo "✅ Rust wasm-sdk tests and build passed!"
+    '';
+
+    wasm-sign.exec = ''
+      set -euo pipefail
+      if [ $# -lt 1 ]; then
+        echo "Usage: wasm-sign <input.wasm> [output.wasm]"
+        exit 1
+      fi
+      INPUT="$1"
+      OUTPUT="''${2:-$INPUT}"
+      KEY_DIR="''${XDG_DATA_HOME:-$HOME/.local/share}/twonote"
+      KEY_FILE="$KEY_DIR/dev-signing-key.pem"
+      mkdir -p "$KEY_DIR"
+      if [ ! -f "$KEY_FILE" ]; then
+        echo "🔑 Generating persistent dev Ed25519 signing key at $KEY_FILE"
+        openssl genpkey -algorithm Ed25519 -out "$KEY_FILE"
+      fi
+      python3 - "$INPUT" "$OUTPUT" "$KEY_FILE" <<'PY'
+import base64, json, os, subprocess, sys, tempfile
+
+in_path, out_path, key_file = sys.argv[1], sys.argv[2], sys.argv[3]
+raw = open(in_path, "rb").read()
+assert raw[:4] == b"\x00asm", "Not a valid Wasm binary"
+
+def read_varuint(b, pos):
+    val, shift = 0, 0
+    while True:
+        byte = b[pos]; pos += 1
+        val |= (byte & 0x7F) << shift
+        if not (byte & 0x80):
+            return val, pos
+        shift += 7
+
+def varuint(n):
+    out = bytearray()
+    while True:
+        b = n & 0x7F; n >>= 7
+        if n: b |= 0x80
+        out.append(b)
+        if not n: return bytes(out)
+
+clean = bytearray(raw[:8])
+pos = 8
+while pos < len(raw):
+    start = pos
+    sid = raw[pos]; pos += 1
+    size, pos = read_varuint(raw, pos)
+    end = pos + size
+    skip = False
+    if sid == 0:
+        nlen, npos = read_varuint(raw, pos)
+        if raw[npos:npos + nlen] == b"plugin_signature":
+            skip = True
+    if not skip:
+        clean.extend(raw[start:end])
+    pos = end
+
+with tempfile.TemporaryDirectory() as td:
+    pub_der = os.path.join(td, "pub.der")
+    msg = os.path.join(td, "msg.bin")
+    sig = os.path.join(td, "sig.bin")
+    open(msg, "wb").write(clean)
+    subprocess.check_call(["openssl", "pkey", "-in", key_file, "-pubout", "-outform", "DER", "-out", pub_der], stderr=subprocess.DEVNULL)
+    subprocess.check_call(["openssl", "pkeyutl", "-sign", "-inkey", key_file, "-rawin", "-in", msg, "-out", sig])
+    pub_raw = open(pub_der, "rb").read()[-32:]
+    sig_raw = open(sig, "rb").read()
+
+sig_json = json.dumps({
+    "algorithm": "Ed25519",
+    "publicKeyBase64": base64.b64encode(pub_raw).decode(),
+    "signatureBase64": base64.b64encode(sig_raw).decode(),
+}).encode()
+
+name = b"plugin_signature"
+body = varuint(len(name)) + name + sig_json
+section = b"\x00" + varuint(len(body)) + body
+open(out_path, "wb").write(bytes(clean) + section)
+print(f"✅ Signed {out_path} (key: {base64.b64encode(pub_raw).decode()[:16]}...)")
+PY
+    '';
+
+    wasm-install.exec = ''
+      set -euo pipefail
+      if [ $# -lt 1 ]; then
+        echo "Usage: wasm-install <input.wasm>"
+        exit 1
+      fi
+      INPUT="$1"
+      PLUGINS_DIR="''${XDG_DATA_HOME:-$HOME/.local/share}/twonote/global/plugins"
+      mkdir -p "$PLUGINS_DIR"
+      TARGET="$PLUGINS_DIR/$(basename "$INPUT")"
+      wasm-sign "$INPUT" "$TARGET"
+      echo "📦 Installed signed plugin to $TARGET"
+    '';
+
     test-all.exec = ''
       set -euo pipefail
       echo "🧪 Running full test suite..."
       test-rust
+      test-wasm-sdk
       test-unit
       echo "✅ All tests passed!"
     '';
@@ -351,6 +453,9 @@
     echo "   build-oci           - Build both server and frontend OCI tarballs"
     echo "   test-unit      - Run Kotlin multiplatform unit tests (jvmTest)"
     echo "   test-rust      - Run Rust CRDT unit tests"
+    echo "   test-wasm-sdk  - Build & test Rust wasm-sdk"
+    echo "   wasm-sign      - Sign a .wasm plugin with persistent dev Ed25519 key"
+    echo "   wasm-install   - Sign and install a .wasm plugin into local global/plugins/"
     echo "   test-all       - Run both Kotlin and Rust test suites"
     echo "   ci-check       - Run all CI checks locally (Rust, tests, builds, Dokka)"
     echo "   doc-generate   - Generate Dokka HTML documentation"

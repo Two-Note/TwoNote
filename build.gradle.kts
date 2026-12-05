@@ -33,7 +33,8 @@ subprojects {
         val enJson = file("src/commonMain/composeResources/files/i18n/en.json")
         if (project.path.startsWith(":plugins:") && enJson.exists()) {
             val pluginName = project.name
-            val pkg = "org.twonote.plugins.$pluginName"
+            val safePkgSegment = pluginName.replace('-', '_')
+            val pkg = "org.twonote.plugins.$safePkgSegment"
             val outputDir = layout.buildDirectory.dir("generated/i18n/kotlin")
 
             val generateI18nKeys = tasks.register("generateI18nKeys") {
@@ -64,7 +65,7 @@ subprojects {
                         |import org.twonote.api.i18n.localizedString
                         |import org.twonote.api.i18n.rememberLocaleNames
                         |import org.twonote.api.i18n.rememberTranslations
-                        |import twonote.plugins.$pluginName.generated.resources.Res
+                        |import twonote.plugins.$safePkgSegment.generated.resources.Res
                         |
                         |object I18nKeys {
                         |$constants

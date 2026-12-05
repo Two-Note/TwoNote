@@ -1,5 +1,7 @@
 package org.twonote.api.extensions
 
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.serializer
 import org.twonote.api.CapabilityVisibility
 import org.twonote.api.RequestContext
 import org.twonote.api.TwoNoteKernel
@@ -40,7 +42,16 @@ suspend inline fun <reified I : Any, reified O> TwoNoteKernel.registerCapability
     visibility: CapabilityVisibility,
     noinline handler: suspend RequestContext.(I) -> O
 ) {
-    registerCapabilityInternal(name, visibility, I::class, O::class) { payload ->
+    val inputSerializer: KSerializer<*>? = runCatching { serializer<I>() }.getOrNull()
+    val outputSerializer: KSerializer<*>? = runCatching { serializer<O>() }.getOrNull()
+    registerCapabilityWithSerializers(
+        name = name,
+        visibility = visibility,
+        inputType = I::class,
+        outputType = O::class,
+        inputSerializer = inputSerializer,
+        outputSerializer = outputSerializer,
+    ) { payload ->
         handler(this, payload as I)
     }
 }

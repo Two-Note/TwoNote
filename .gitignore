@@ -1,6 +1,7 @@
 *.iml
 *.ipr
 *.iws
+*.wasm
 .kotlin
 **/.kotlin/
 .gradle
@@ -20,6 +21,7 @@ captures
 .env
 docker/garage.generated.env
 .env.production
+.omo/
 hs_err_pid*
 replay_pid*
 *.hprof
@@ -57,3 +59,6 @@ target/
 .devenv.*
 .pre-commit-config.yaml
 result-*.tar.gz
+
+# Rust
+wasm-sdk/target

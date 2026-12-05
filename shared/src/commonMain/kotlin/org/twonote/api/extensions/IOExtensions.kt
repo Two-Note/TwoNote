@@ -19,6 +19,18 @@ suspend inline fun TwoNoteKernel.getFile(path: String, global: Boolean = false):
 }
 
 /**
+ * Read the contents of a file as a Byte array.
+ *
+ * @param path Relative path from the scope root.
+ * @param global If true, accesses [org.twonote.api.HostEnvironment.globalDir]; otherwise, accesses the current workspace.
+ * @return [Result] containing the file content or an IO/Security error.
+ */
+suspend inline fun TwoNoteKernel.getFileRaw(path: String, global: Boolean = false): Result<ByteArray> {
+    val scope = if (global) "global" else "workspace"
+    return sendRequest<ByteArray>("org.twonote.io", "$scope.read_raw", FileOperation(path))
+}
+
+/**
  * Write a UTF-8 string to a file, creating or overwriting it.
  *
  * @param path Destination path relative to the scope root.

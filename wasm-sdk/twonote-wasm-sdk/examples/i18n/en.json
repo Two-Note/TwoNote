@@ -1,0 +1,8 @@
+{
+  "__locale__": "English",
+  "plugin.name": "Counter",
+  "open_counter": "Open Counter",
+  "title": "Wasm Counter Plugin",
+  "count_label": "Count: {0}",
+  "reset": "Reset"
+}
