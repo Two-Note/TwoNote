@@ -41,6 +41,7 @@ import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
 import org.twonote.components.ToolbarButton
+import org.twonote.components.TooltipPosition
 import org.twonote.plugins.editor.models.LayerContext
 import org.twonote.plugins.editor.models.LayerInstance
 import org.twonote.plugins.editor.models.LayerPlugin
@@ -271,6 +272,7 @@ class MarkdownLayer(
                         tooltip = toggleTooltip,
                         selected = activeModeId.endsWith(":preview"),
                         iconTint = if (isEditMode) Color.Black else null,
+                        tooltipPosition = TooltipPosition.LEFT,
                     )
                 }
             }

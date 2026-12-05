@@ -35,7 +35,24 @@ kotlin {
             implementation(libs.kotlinx.datetime)
             implementation(libs.kizitonwose.calendar)
             implementation(libs.ktor.client.core)
+        }
+        jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
+        }
+        androidMain.dependencies {
+            implementation(libs.ktor.client.cio)
+        }
+        val webMain by creating {
+            dependsOn(commonMain.get())
+            dependencies {
+                implementation(libs.ktor.client.js)
+            }
+        }
+        jsMain.get().dependsOn(webMain)
+        wasmJsMain.get().dependsOn(webMain)
+        commonTest.dependencies {
+            implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutinesTest)
         }
     }
 }

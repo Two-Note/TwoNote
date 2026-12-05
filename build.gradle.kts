@@ -167,7 +167,12 @@ dependencies {
     dokka(project(":icons"))
     dokka(project(":plugins:settings"))
     dokka(project(":plugins:settings_ui"))
+    dokka(project(":plugins:info"))
+    dokka(project(":plugins:io"))
+    dokka(project(":plugins:sync"))
     dokka(project(":plugins:calendar"))
     dokka(project(":plugins:editor"))
     dokka(project(":plugins:markdown"))
+    dokka(project(":plugins:pen"))
+    dokka(project(":plugins:background"))
 }

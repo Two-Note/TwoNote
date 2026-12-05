@@ -219,7 +219,7 @@ class IOPlugin: Plugin {
             }
 
             fs.atomicMove(from, to)
-            kernel.publishEvent("file_changed", FileEvent("rename", req.to))
+            kernel.publishEvent("file_changed", FileEvent("rename", req.to, oldPath = req.from))
         }
 
         kernel.registerCapability<FileOperation, Unit>("workspace.delete", CapabilityVisibility.PROTECTED) { req ->

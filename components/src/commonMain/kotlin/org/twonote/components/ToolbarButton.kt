@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
@@ -26,20 +28,28 @@ import androidx.compose.ui.window.PopupProperties
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
 
+/** Where the hover tooltip [Popup] is placed relative to a [ToolbarButton]. */
+enum class TooltipPosition {
+    RIGHT,
+    LEFT,
+    BOTTOM,
+}
+
 /**
  * A 40×40 dp toolbar button with rounded corners, an optional icon, and hover tooltip.
  *
  * The background is transparent by default. On hover a subtle `onSurface` overlay
  * (8 % alpha) is drawn; when [selected] the background uses `primaryContainer`.
- * On hover a tooltip [Popup] appears to the right of the button using a dark
+ * On hover a tooltip [Popup] appears next to the button using a dark
  * surface with white text.
  *
  * @param onClick Called when the button is clicked.
  * @param modifier Modifier applied to the outer container.
- * @param tooltip Optional text shown in a popup on the right on hover.
+ * @param tooltip Optional text shown in a popup on hover.
  * @param iconName SVG file name (without extension) rendered via [AppSvgIcon] with desktop size and `onSurface` tint.
  * @param selected When `true`, uses `primaryContainer` as the background.
  * @param iconTint Optional color override for the icon tint. Defaults to `onSurface`.
+ * @param tooltipPosition Side on which the hover tooltip is shown.
  */
 @Composable
 fun ToolbarButton(
@@ -49,6 +59,7 @@ fun ToolbarButton(
     iconName: String,
     selected: Boolean = false,
     iconTint: Color? = null,
+    tooltipPosition: TooltipPosition = TooltipPosition.RIGHT,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isHovered by interactionSource.collectIsHoveredAsState()
@@ -73,6 +84,7 @@ fun ToolbarButton(
                 .size(40.dp)
                 .clip(shape)
                 .background(backgroundColor)
+                .pointerHoverIcon(PointerIcon.Hand)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -90,10 +102,15 @@ fun ToolbarButton(
         if (isHovered && tooltip != null && buttonSize.height > 0) {
             val density = LocalDensity.current
             val gapPx = with(density) { 8.dp.toPx().toInt() }
+            val (popupAlignment, popupOffset) = when (tooltipPosition) {
+                TooltipPosition.RIGHT -> Alignment.CenterStart to IntOffset(buttonSize.width + gapPx, 0)
+                TooltipPosition.LEFT -> Alignment.CenterEnd to IntOffset(-(buttonSize.width + gapPx), 0)
+                TooltipPosition.BOTTOM -> Alignment.TopCenter to IntOffset(0, buttonSize.height + gapPx)
+            }
 
             Popup(
-                alignment = Alignment.CenterStart,
-                offset = IntOffset(buttonSize.width + gapPx, 0),
+                alignment = popupAlignment,
+                offset = popupOffset,
                 onDismissRequest = { },
                 properties = PopupProperties(
                     focusable = false,

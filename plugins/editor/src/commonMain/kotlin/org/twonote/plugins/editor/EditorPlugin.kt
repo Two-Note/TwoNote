@@ -447,10 +447,7 @@ class EditorPlugin : Plugin {
         kernel.subscribe<FileEvent>("file_changed") { event ->
             when (event.action) {
                 "rename" -> {
-                    // FileEvent only carries a single path; for renames the old path
-                    // is the event path. A proper two-path solution is tracked in
-                    // Task 18 (rename handling).
-                    editorManager.handleRename(event.path, event.path)
+                    editorManager.handleRename(event.oldPath ?: event.path, event.path)
                 }
                 "write" -> if (event.source != null && event.source != metadata.namespace) {
                     editorManager.reloadIfOpen(event.path)

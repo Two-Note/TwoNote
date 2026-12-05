@@ -61,9 +61,15 @@ data class FileRenameRequest(val from: String, val to: String)
  * @param path The path affected by the change.
  * @param source The namespace of the plugin that triggered the change, or null when emitted
  *   by the IO plugin itself (i.e. originating from user or editor action).
+ * @param oldPath For `"rename"` events, the previous path before the rename; `null` otherwise.
  */
 @Serializable
-data class FileEvent(val action: String, val path: String, val source: String? = null)
+data class FileEvent(
+    val action: String,
+    val path: String,
+    val source: String? = null,
+    val oldPath: String? = null,
+)
 
 /**
  * Represents a workspace entry including its display metadata and physical location.

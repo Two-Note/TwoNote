@@ -104,7 +104,7 @@ fun LandscapeCompactLayout(uiManager: UIManager) {
                     title = {
                         Text(
                             text = if (uiManager.leftSidebarCollapsed && uiManager.rightSidebarCollapsed)
-                                activeTab?.resolveTitle() ?: uiManager.activeFileName ?: translations[I18nKeys.untitled]
+                                activeTab.resolveTitle() ?: uiManager.activeFileName ?: translations[I18nKeys.untitled]
                             else
                                 translations[I18nKeys.sidebar],
                             style = MaterialTheme.typography.titleMedium,

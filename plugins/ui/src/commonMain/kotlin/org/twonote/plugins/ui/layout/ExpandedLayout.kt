@@ -386,10 +386,9 @@ fun ExpandedLayout(uiManager: UIManager) {
                                     }
 
                                     // Divider line
-                                    androidx.compose.material3.Divider(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(1.dp),
+                                    androidx.compose.material3.HorizontalDivider(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        thickness = 1.dp,
                                         color = MaterialTheme.colorScheme.outline
                                     )
 

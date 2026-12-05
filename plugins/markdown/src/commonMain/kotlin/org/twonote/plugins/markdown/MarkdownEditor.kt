@@ -44,6 +44,7 @@ import com.mikepenz.markdown.model.ImageData
 import com.mikepenz.markdown.model.ImageTransformer
 import com.mikepenz.markdown.model.markdownAnnotator
 import com.mikepenz.markdown.model.markdownAnnotatorConfig
+import com.mikepenz.markdown.model.markdownPadding
 import dev.snipme.highlights.Highlights
 import dev.snipme.highlights.model.SyntaxThemes
 import okio.Path.Companion.toPath
@@ -495,15 +496,17 @@ fun MarkdownPreview(
     val highlightsBuilder = remember(isDarkTheme) {
         Highlights.Builder().theme(SyntaxThemes.atom(darkMode = isDarkTheme))
     }
+    val processedContent = remember(content) { preserveBlankLines(content) }
 
     Markdown(
-        content = content,
+        content = processedContent,
         modifier = modifier
             .verticalScroll(scrollState)
             .onGloballyPositioned { coordinates ->
                 onContentHeightChanged(coordinates.size.height)
             }
             .padding(16.dp),
+        padding = markdownPadding(block = 8.dp),
         imageTransformer = imageTransformer,
         annotator = markdownAnnotator(
             config = markdownAnnotatorConfig(
@@ -558,4 +561,51 @@ fun MarkdownPreview(
             ),
         ),
     )
+}
+
+/**
+ * Preserves extra consecutive blank lines outside fenced code blocks by inserting
+ * non-breaking space (`\u00A0`) spacer paragraphs so CommonMark does not collapse them.
+ */
+internal fun preserveBlankLines(content: String): String {
+    val lines = content.split('\n')
+    val result = ArrayList<String>(lines.size)
+    var inFence = false
+    var fenceChar = '\u0000'
+    var fenceLen = 0
+    var consecutiveBlank = 0
+
+    for (line in lines) {
+        val trimmed = line.trimStart()
+        if (!inFence) {
+            if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                val ch = trimmed[0]
+                val len = trimmed.takeWhile { it == ch }.length
+                if (len >= 3) {
+                    inFence = true
+                    fenceChar = ch
+                    fenceLen = len
+                }
+            }
+        } else if (trimmed.startsWith(fenceChar.toString().repeat(fenceLen)) &&
+            trimmed.drop(fenceLen).all { it == fenceChar || it.isWhitespace() }
+        ) {
+            inFence = false
+        }
+
+        if (!inFence && line.isBlank()) {
+            consecutiveBlank++
+            if (consecutiveBlank >= 2) {
+                result.add("\u00A0")
+                result.add("")
+            } else {
+                result.add(line)
+            }
+        } else {
+            consecutiveBlank = 0
+            result.add(line)
+        }
+    }
+
+    return result.joinToString("\n")
 }

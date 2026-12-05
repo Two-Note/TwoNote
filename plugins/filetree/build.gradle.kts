@@ -42,7 +42,7 @@ kotlin {
 }
 
 android {
-    namespace = "org.twonote.plugins.ui"
+    namespace = "org.twonote.plugins.filetree"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
 
     defaultConfig {

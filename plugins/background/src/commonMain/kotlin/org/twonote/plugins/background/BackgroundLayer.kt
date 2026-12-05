@@ -256,7 +256,7 @@ class BackgroundLayer(
 
         LaunchedEffect(state.pdfPath, state.pattern) {
             val path = state.pdfPath
-            if (state.pattern == BackgroundPattern.PDF && !path.isNullOrBlank() && kernel != null) {
+            if (state.pattern == BackgroundPattern.PDF && !path.isNullOrBlank()) {
                 val bytesResult = kernel.sendRequest<ByteArray>(
                     targetNamespace = "org.twonote.io",
                     action = "workspace.readBytes",
@@ -443,12 +443,10 @@ class BackgroundLayer(
                                 val kernel = LocalAppKernel.current
 
                                 LaunchedEffect(Unit) {
-                                    if (kernel != null) {
-                                        kernel.listFilesRecursive()
-                                            .onSuccess { files ->
-                                                pdfFiles = files.filter { it.endsWith(".pdf", ignoreCase = true) }
-                                            }
-                                    }
+                                    kernel.listFilesRecursive()
+                                        .onSuccess { files ->
+                                            pdfFiles = files.filter { it.endsWith(".pdf", ignoreCase = true) }
+                                        }
                                 }
 
                                 Text(
@@ -515,7 +513,7 @@ class BackgroundLayer(
                                                 .border(
                                                     width = if (isColorSelected) 3.dp else 1.dp,
                                                     color = if (isColorSelected) MaterialTheme.colorScheme.primary
-                                                    else Color.LightGray,
+                                                    else MaterialTheme.colorScheme.outlineVariant,
                                                     shape = CircleShape
                                                 )
                                                 .clickable { state = state.copy(lineColor = colorVal) }

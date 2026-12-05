@@ -223,11 +223,16 @@ class UIPlugin : Plugin {
             if (idx == -1) return@registerCapability
 
             val tab = uiManager.centerTabs[idx]
-            val updatedContext = tab.context.copy()
-            val updatedTab = tab.copy(context = updatedContext)
+            val updatedPayload = tab.context.payload + mapOf(
+                "fileName" to newTabId,
+                "title" to newTitle,
+            )
+            val updatedContext = tab.context.copy(payload = updatedPayload)
+            val updatedTab = tab.copy(id = newTabId, context = updatedContext)
             uiManager.centerTabs[idx] = updatedTab
 
             if (uiManager.activeTabId == tab.id) {
+                uiManager.activeTabId = newTabId
                 uiManager.activeFileName = newTitle
             }
         }

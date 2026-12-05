@@ -74,15 +74,9 @@ fun CalendarScreen(context: UIContext) {
     var isLoading by remember { mutableStateOf(true) }
 
     LaunchedEffect(Unit) {
-        // added delay to guaranty that settings are loaded before trying to access them to then get the ical url
-        repeat(3) {
-            val url = kernel.getSetting("icalUrl").getOrNull() as? String
-            if (!url.isNullOrBlank()) {
-                icalUrl = url
-                isLoading = false
-                return@LaunchedEffect
-            }
-            delay(300)
+        val url = kernel.getSetting("icalUrl").getOrNull() as? String
+        if (!url.isNullOrBlank()) {
+            icalUrl = url
         }
         isLoading = false
     }
@@ -259,6 +253,7 @@ private fun UrlSetupContent(
 /** Week calendar view with day headers, time grid, and events loaded from [icalUrl]. */
 @Composable
 private fun CalendarContent(icalUrl: String, translations: Translations) {
+    val kernel = LocalAppKernel.current
     val today = remember { Clock.System.todayIn(TimeZone.currentSystemDefault()) }
     val scope = rememberCoroutineScope()
 
@@ -275,9 +270,19 @@ private fun CalendarContent(icalUrl: String, translations: Translations) {
 
     var events by remember { mutableStateOf<List<CalendarEvent>>(emptyList()) }
     var isFetching by remember { mutableStateOf(true) }
+    var fetchError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(icalUrl) {
-        events = ICalFetcher.fetchEvents(icalUrl)
+        isFetching = true
+        fetchError = null
+        ICalFetcher.fetchEvents(icalUrl, kernel = kernel)
+            .onSuccess { result ->
+                events = result.events
+                if (result.isStale) {
+                    fetchError = translations[I18nKeys.failedToLoad]
+                }
+            }
+            .onFailure { fetchError = translations[I18nKeys.failedToLoad] }
         isFetching = false
     }
 
@@ -315,6 +320,15 @@ private fun CalendarContent(icalUrl: String, translations: Translations) {
                         Day(day)
                     }
                 }
+            )
+        }
+
+        if (fetchError != null) {
+            Text(
+                text = fetchError!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
         }
 

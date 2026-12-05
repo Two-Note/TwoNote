@@ -75,6 +75,7 @@ fun InfoScreen(context: UIContext) {
     var fileName by remember { mutableStateOf("") }
     var extraLayerIds by remember { mutableStateOf(setOf<String>()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isStatusError by remember { mutableStateOf(false) }
 
     val mainLayers = remember(availableLayers) {
         availableLayers?.filter { it.layerType == LayerType.MAIN } ?: emptyList()
@@ -213,11 +214,13 @@ fun InfoScreen(context: UIContext) {
                         val name = fileName.trim()
                         if (name.isBlank()) return@TwoNoteButton
                         scope.launch {
+                            isStatusError = false
                             statusMessage = translations[I18nKeys.creating]
                             try {
                                 val allPluginIds = mainLayers.map { it.pluginId } + extraLayerIds
 
                                 if (allPluginIds.isEmpty()) {
+                                    isStatusError = true
                                     statusMessage = translations[I18nKeys.noLayersAvailable]
                                     return@launch
                                 }
@@ -230,13 +233,16 @@ fun InfoScreen(context: UIContext) {
                                         layers = allPluginIds,
                                     ),
                                 )
-                                statusMessage = if (result.getOrNull() == true) {
-                                    translations[I18nKeys.createdAndOpened, name]
+                                if (result.getOrNull() == true) {
+                                    isStatusError = false
+                                    statusMessage = translations[I18nKeys.createdAndOpened, name]
                                 } else {
                                     result.getOrElse {e -> kernel.logE("Failed to create: $name",e)}
-                                    translations[I18nKeys.failedToCreate, name]
+                                    isStatusError = true
+                                    statusMessage = translations[I18nKeys.failedToCreate, name]
                                 }
                             } catch (e: Exception) {
+                                isStatusError = true
                                 statusMessage = translations[I18nKeys.errorPrefix, e.message ?: ""]
                             }
                         }
@@ -252,6 +258,7 @@ fun InfoScreen(context: UIContext) {
                         val name = fileName.trim()
                         if (name.isBlank()) return@TwoNoteButton
                         scope.launch {
+                            isStatusError = false
                             statusMessage = translations[I18nKeys.opening]
                             try {
                                 val result = kernel.sendRequest<Boolean>(
@@ -259,13 +266,16 @@ fun InfoScreen(context: UIContext) {
                                     action = "open",
                                     payload = EditorOpenRequest(name),
                                 )
-                                statusMessage = if (result.getOrNull() == true) {
-                                    translations[I18nKeys.opened, name]
+                                if (result.getOrNull() == true) {
+                                    isStatusError = false
+                                    statusMessage = translations[I18nKeys.opened, name]
                                 } else {
                                     result.getOrElse {e -> kernel.logE("Failed to open: $name",e)}
-                                    translations[I18nKeys.failedToOpen, name]
+                                    isStatusError = true
+                                    statusMessage = translations[I18nKeys.failedToOpen, name]
                                 }
                             } catch (e: Exception) {
+                                isStatusError = true
                                 statusMessage = translations[I18nKeys.errorPrefix, e.message ?: ""]
                             }
                         }
@@ -283,7 +293,7 @@ fun InfoScreen(context: UIContext) {
                 Text(
                     text = statusMessage!!,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (statusMessage!!.startsWith("Error") || statusMessage!!.startsWith("Failed"))
+                    color = if (isStatusError)
                         MaterialTheme.colorScheme.error
                     else
                         MaterialTheme.colorScheme.onSurfaceVariant,

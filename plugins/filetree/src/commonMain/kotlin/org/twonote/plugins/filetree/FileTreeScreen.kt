@@ -41,6 +41,7 @@ fun WorkspaceFileTree(context: UIContext) {
     val expandedPaths = rememberSaveable { mutableStateListOf<String>() }
 
     val rootNode by produceState<FileNode?>(initialValue = null, key1 = refreshCount) {
+        errorMessage = null
         try {
             value = buildFileTree(kernel, currentPath = ".")
         } catch (e: Exception) {
@@ -58,7 +59,16 @@ fun WorkspaceFileTree(context: UIContext) {
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         when {
-            errorMessage != null -> { }
+            errorMessage != null -> {
+                Text(
+                    text = errorMessage!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(16.dp),
+                )
+            }
             rootNode == null -> { CircularProgressIndicator(modifier = Modifier.align(Alignment.Center)) }
             else -> {
                 Column(modifier = Modifier.fillMaxSize()) {
