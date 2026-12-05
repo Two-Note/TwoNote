@@ -19,6 +19,38 @@
                           repeatCount="indefinite"/>
     </circle>
 </svg>
+<script>
+    // Map XKB/Neoqwertz layer-4 logical navigation/editing keys so Compose Web's
+    // KeyboardEvent.code lookup sees ArrowLeft/Backspace/Delete instead of physical KeyS/KeyW/KeyR.
+    (function () {
+        const desc = Object.getOwnPropertyDescriptor(KeyboardEvent.prototype, "code");
+        if (!desc || !desc.get) return;
+        const origGet = desc.get;
+        const keyToCode = new Map([
+            ["ArrowLeft", "ArrowLeft"],
+            ["ArrowRight", "ArrowRight"],
+            ["ArrowUp", "ArrowUp"],
+            ["ArrowDown", "ArrowDown"],
+            ["Backspace", "Backspace"],
+            ["Delete", "Delete"],
+            ["Home", "Home"],
+            ["End", "End"],
+            ["PageUp", "PageUp"],
+            ["PageDown", "PageDown"],
+            ["Enter", "Enter"],
+            ["Escape", "Escape"],
+            ["Tab", "Tab"],
+            [" ", "Space"]
+        ]);
+        Object.defineProperty(KeyboardEvent.prototype, "code", {
+            configurable: true,
+            get: function () {
+                const mapped = keyToCode.get(this.key);
+                return mapped !== undefined ? mapped : origGet.call(this);
+            }
+        });
+    })();
+</script>
 <script type="application/javascript" src="composeApp.js"></script>
 </body>
 </html>

@@ -58,3 +58,7 @@ include(":plugins:background")
 include(":icons")
 include("components")
 include("plugins:filetree")
+
+if (System.getProperty("os.name").lowercase().contains("linux")) {
+    includeBuild("libs/krwin-toolkit")
+}

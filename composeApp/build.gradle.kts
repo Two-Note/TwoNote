@@ -153,6 +153,14 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.kotlinx.coroutinesSwing)
+            if (System.getProperty("os.name").lowercase().contains("linux")) {
+                implementation("io.github.okhsunrog:krwin-toolkit:0.1.0")
+            }
+        }
+        if (System.getProperty("os.name").lowercase().contains("linux")) {
+            jvmMain {
+                kotlin.srcDir("src/linuxJvmMain/kotlin")
+            }
         }
 
         val webMain by creating {
@@ -344,6 +352,10 @@ compose.desktop {
             packageVersion = "1.0.0"
             windows { iconFile.set(project.file("src/jvmMain/resources/icon-512.ico")) }
             linux { iconFile.set(project.file("src/jvmMain/resources/icon-512.png")) }
+        }
+
+        buildTypes.release.proguard {
+            configurationFiles.from(project.file("compose-desktop.pro"))
         }
     }
 }

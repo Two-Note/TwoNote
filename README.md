@@ -82,6 +82,8 @@ Run the desktop application:
 .\gradlew.bat :composeApp:run
 ```
 
+On Linux Wayland sessions (`WAYLAND_DISPLAY` set), TwoNote launches natively on Wayland via the vendored [krwin-toolkit](./libs/krwin-toolkit) (`winit` + `glutin`) windowing backend (building on Linux requires Rust `>= 1.85` and Wayland/XKB/OpenGL dev libraries). Set `TWONOTE_FORCE_AWT=1` to fall back to standard AWT.
+
 ### Server
 
 Run the Ktor server:
@@ -122,3 +124,4 @@ Run the web application:
 - **[Kotlin/Wasm](https://kotl.in/wasm/)**: WebAssembly support for web targets
 - **[Ktor](https://ktor.io/)**: Server-side framework
 - **KSP (Kotlin Symbol Processing)**: Compile-time plugin processing
+- **[krwin-toolkit](https://github.com/okhsunrog/krwin-toolkit)** (from [ComposeMultiplatformWaylandDemo](https://github.com/okhsunrog/ComposeMultiplatformWaylandDemo)): Native Linux Wayland windowing & OpenGL context for Compose Desktop (vendored in [libs/krwin-toolkit](./libs/krwin-toolkit) with local XKB key-mapping adjustments)
