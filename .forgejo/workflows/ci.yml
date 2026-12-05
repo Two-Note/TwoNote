@@ -47,3 +47,20 @@ jobs:
             **/build/test-results/testDebugUnitTest/TEST-*.xml
             **/build/reports/tests/
           retention-days: 2
+
+  rust-check:
+    name: Rust (fmt, clippy, test)
+    runs-on: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check formatting, Clippy, and unit tests
+        run: |
+          devenv shell -- bash -c '
+            set -euo pipefail
+            export CARGO_TARGET_DIR="$HOME/.cache/twonote-cargo-target"
+            cargo fmt --manifest-path rust/Cargo.toml --check
+            cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+            cargo test --manifest-path rust/Cargo.toml
+          '

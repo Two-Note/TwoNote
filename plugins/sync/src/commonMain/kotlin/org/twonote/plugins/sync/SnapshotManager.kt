@@ -45,7 +45,7 @@ class SnapshotManager(
         noteId: String,
         path: String,
         rawNoteKey: ByteArray,
-        api: SyncApiClient,
+        api: SyncApi,
         currentSeq: Long,
         docState: ByteArray,
     ) {
@@ -92,8 +92,9 @@ class SnapshotManager(
         noteId: String,
         path: String,
         rawNoteKey: ByteArray,
-        api: SyncApiClient,
+        api: SyncApi,
         doc: NoteDocument,
+        writeToDisk: Boolean = true,
     ): Long? {
         kernel.logD("bootstrapFromSnapshot: checking for snapshot noteId=$noteId")
         val snapshot = api.getLatestSnapshot(noteId)
@@ -121,11 +122,13 @@ class SnapshotManager(
         val yrsBinary = plaintext.copyOfRange(MAGIC.size, plaintext.size)
         doc.applyUpdate(yrsBinary)
 
-        val serialized = TwoNoteSerializer.serialize(doc.toNoteContent())
-        kernel.sendRequest<Unit>("org.twonote.io", "workspace.writeBytes", FileWriteBytesRequest(path, serialized.encodeToByteArray())).getOrThrow()
+        if (writeToDisk) {
+            val serialized = TwoNoteSerializer.serialize(doc.toNoteContent())
+            kernel.sendRequest<Unit>("org.twonote.io", "workspace.writeBytes", FileWriteBytesRequest(path, serialized.encodeToByteArray())).getOrThrow()
+        }
         stateStore.saveLastSnapshotSeq(noteId, snapshot.seqUpTo)
         stateStore.saveLastSeq(noteId, snapshot.seqUpTo)
-        kernel.logI("bootstrapFromSnapshot: restored snapshot seqUpTo=${snapshot.seqUpTo} to $path")
+        kernel.logI("bootstrapFromSnapshot: restored snapshot seqUpTo=${snapshot.seqUpTo} (writeToDisk=$writeToDisk) for $path")
         return snapshot.seqUpTo
     }
 

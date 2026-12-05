@@ -10,11 +10,25 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.util.UUID
 
+/** Persistent workspace record mapped from `workspaces`. */
 data class WorkspaceRow(val id: UUID, val ownerId: UUID, val name: String)
 
-object WorkspaceRepository {
+/** Repository for workspaces and workspace membership checks. */
+interface WorkspaceRepository {
+    /** Creates a new workspace owned by [ownerId] and adds the owner to `workspace_members`. */
+    fun create(ownerId: UUID, name: String): WorkspaceRow
 
-    fun create(ownerId: UUID, name: String): WorkspaceRow = transaction {
+    /** Lists all workspaces where [userId] is a member. */
+    fun listForUser(userId: UUID): List<WorkspaceRow>
+
+    /** Returns `true` if [userId] is a member of [workspaceId]. */
+    fun isMember(workspaceId: UUID, userId: UUID): Boolean
+}
+
+/** Exposed/PostgreSQL implementation of [WorkspaceRepository]. */
+class ExposedWorkspaceRepository : WorkspaceRepository {
+
+    override fun create(ownerId: UUID, name: String): WorkspaceRow = transaction {
         val now = OffsetDateTime.now(ZoneOffset.UTC)
         val id = UUID.randomUUID()
         Workspaces.insert {
@@ -23,7 +37,6 @@ object WorkspaceRepository {
             it[Workspaces.name]      = name
             it[Workspaces.createdAt] = now
         }
-        // auto-add owner as member
         WorkspaceMembers.insert {
             it[WorkspaceMembers.workspaceId] = id
             it[WorkspaceMembers.userId]      = ownerId
@@ -32,14 +45,14 @@ object WorkspaceRepository {
         WorkspaceRow(id, ownerId, name)
     }
 
-    fun listForUser(userId: UUID): List<WorkspaceRow> = transaction {
+    override fun listForUser(userId: UUID): List<WorkspaceRow> = transaction {
         (Workspaces innerJoin WorkspaceMembers)
             .selectAll()
             .where { WorkspaceMembers.userId eq userId }
             .map { WorkspaceRow(it[Workspaces.id], it[Workspaces.ownerId], it[Workspaces.name]) }
     }
 
-    fun isMember(workspaceId: UUID, userId: UUID): Boolean = transaction {
+    override fun isMember(workspaceId: UUID, userId: UUID): Boolean = transaction {
         WorkspaceMembers.selectAll()
             .where { (WorkspaceMembers.workspaceId eq workspaceId) and (WorkspaceMembers.userId eq userId) }
             .count() > 0

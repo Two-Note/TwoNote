@@ -12,6 +12,7 @@ import org.twonote.api.extensions.logI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -89,19 +90,24 @@ class SyncPlugin : Plugin {
         // run it in the plugin scope so it outlives any individual popup session.
         pluginScope.launch { loginVm.initialize(authCallbacks) }
 
-        // Start SyncEngine automatically when logged in
+        // Start SyncEngine automatically when logged in, and open the sync popup
+        // if the vault is not yet set up or unlocked (e.g. after a web OIDC redirect).
         pluginScope.launch {
             snapshotFlow { loginVm.state }.collect { state ->
                 if (state is LoginState.Received) {
                     if (syncEngine == null) {
                         kernel.logI("SyncPlugin: user is logged in, starting SyncEngine")
+                        val deviceId = stateStore.getOrCreateDeviceId()
                         syncEngine = SyncEngine(
                             kernel = kernel,
                             stateStore = stateStore,
                             noteIndex = noteIndex,
-                            deviceId = "device-web-${kernel.hashCode()}",
+                            deviceId = deviceId,
                             authManager = authManager,
                         ).also { it.start() }
+                    }
+                    if (stateStore.loadVaultCredentials() == null || stateStore.loadSessionPrivateKey() == null) {
+                        openSyncPopup(kernel)
                     }
                 } else if (state is LoginState.Idle || state is LoginState.Failed) {
                     if (syncEngine != null) {
@@ -148,36 +154,7 @@ class SyncPlugin : Plugin {
                         val translations = rememberPluginTranslations()
                         ToolbarButton(
                             onClick = {
-                                scope.launch {
-                                    kernel.sendRequest<Boolean>(
-                                        targetNamespace = "org.twonote.ui",
-                                        action = "open",
-                                        payload = mapOf(
-                                            "slot" to CoreUISlots.POPUP,
-                                            "id" to "twonote-sync-popup",
-                                            "factory" to PluginUIFactory { ctx ->
-                                                CompositionLocalProvider(LocalAppKernel provides kernel) {
-                                                    SyncPopup(
-                                                        kernel = kernel,
-                                                        loginVm = loginVm,
-                                                        stateStore = stateStore,
-                                                        noteIndex = noteIndex,
-                                                        onEngineStart = { store, index, token ->
-                                                            // Managed automatically by SyncPlugin scope now.
-                                                        },
-                                                        onSyncNow = { syncEngine?.syncNow() },
-                                                        isSyncing = syncEngine?.isSyncing?.collectAsState()?.value
-                                                            ?: false,
-                                                        context = ctx,
-                                                    )
-                                                }
-                                            },
-                                            "payload" to mapOf(
-                                                "title" to localized(I18nKeys.syncTitle)
-                                            )
-                                        )
-                                    )
-                                }
+                                scope.launch { openSyncPopup(kernel) }
                             },
                             iconName = "account",
                             tooltip = translations[I18nKeys.syncTitle],
@@ -186,5 +163,36 @@ class SyncPlugin : Plugin {
                 }
             )
         )
+    }
+
+    private suspend fun openSyncPopup(kernel: TwoNoteKernel) {
+        kernel.sendRequest<Boolean>(
+            targetNamespace = "org.twonote.ui",
+            action = "open",
+            payload = mapOf(
+                "slot" to CoreUISlots.POPUP,
+                "id" to "twonote-sync-popup",
+                "factory" to PluginUIFactory { ctx ->
+                    CompositionLocalProvider(LocalAppKernel provides kernel) {
+                        SyncPopup(
+                            kernel = kernel,
+                            loginVm = loginVm,
+                            stateStore = stateStore,
+                            noteIndex = noteIndex,
+                            onSyncNow = { syncEngine?.syncNow() },
+                            isSyncing = syncEngine?.isSyncing?.collectAsState()?.value ?: false,
+                            context = ctx,
+                        )
+                    }
+                },
+                "payload" to mapOf("title" to localized(I18nKeys.syncTitle)),
+            ),
+        )
+    }
+
+    override fun unload() {
+        syncEngine?.stop()
+        syncEngine = null
+        pluginScope.cancel()
     }
 }

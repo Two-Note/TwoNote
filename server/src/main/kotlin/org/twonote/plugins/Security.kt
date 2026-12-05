@@ -27,8 +27,11 @@ import java.util.concurrent.TimeUnit
  * @param discovery The OIDC provider's discovery document; [OidcDiscovery.jwksUri] and
  *   [OidcDiscovery.issuer] are used to build and configure the JWK provider.
  */
-fun Application.configureSecurity(discovery: OidcDiscovery) {
-    val jwkProvider = JwkProviderBuilder(URI(discovery.jwksUri).toURL())
+fun Application.configureSecurity(
+    jwksUri: String,
+    issuer: String,
+) {
+    val jwkProvider = JwkProviderBuilder(URI(jwksUri).toURL())
         .cached(10, 24, TimeUnit.HOURS)
         .build()
 
@@ -36,7 +39,7 @@ fun Application.configureSecurity(discovery: OidcDiscovery) {
         jwt("auth-oidc") {
             realm = "TwoNote-API"
 
-            verifier(jwkProvider, discovery.issuer) {
+            verifier(jwkProvider, issuer) {
                 acceptLeeway(3)
             }
 

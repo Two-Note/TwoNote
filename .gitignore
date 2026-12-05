@@ -8,6 +8,7 @@
 .gradle-build-cache
 out/
 **/build/
+**/bin/
 xcuserdata
 !src/**/build/
 local.properties

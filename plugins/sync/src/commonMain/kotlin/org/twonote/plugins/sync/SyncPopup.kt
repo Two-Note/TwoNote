@@ -39,7 +39,6 @@ internal fun SyncPopup(
     loginVm: LoginViewModel,
     stateStore: StateStore,
     noteIndex: NoteIndex,
-    onEngineStart: (StateStore, NoteIndex, String) -> Unit,
     onSyncNow: () -> Unit,
     isSyncing: Boolean,
     context: UIContext,
@@ -75,11 +74,6 @@ internal fun SyncPopup(
                         vaultCreds = null
                     }
                 }
-            }
-            // Also handle already-unlocked session (e.g. popup re-opened after vault unlock
-            // while the sessionReady LaunchedEffect has already fired once).
-            if (token != null && stateStore.loadSessionPrivateKey() != null) {
-                onEngineStart(stateStore, noteIndex, token)
             }
         } else {
             vaultChecked = false

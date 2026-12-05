@@ -1,5 +1,6 @@
 package org.twonote.plugins.sync
 
+import com.benasher44.uuid.uuid4
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -110,6 +111,18 @@ class StateStore(private val kernel: TwoNoteKernel) {
         return if (raw.isNullOrBlank()) null else raw
     }
 
+    /**
+     * Returns a stable, persistent device identifier for this installation,
+     * generating and storing a new UUID on first call.
+     */
+    suspend fun getOrCreateDeviceId(): String {
+        val existing = kernel.getSecret<String>(DEVICE_ID_KEY).getOrNull()
+        if (!existing.isNullOrBlank()) return existing
+        val generated = "device-${uuid4()}"
+        kernel.setSecret(DEVICE_ID_KEY, generated)
+        return generated
+    }
+
     // ── Per-note snapshot tracking ────────────────────────────────────────────
 
     suspend fun saveLastSnapshotSeq(noteId: String, seq: Long) {
@@ -134,13 +147,15 @@ class StateStore(private val kernel: TwoNoteKernel) {
     }
 
     /**
-     * Clears all locally persisted state for a note (state vector, last seq, cached note key).
+     * Clears all locally persisted state for a note (state vector, doc state,
+     * last seq, last snapshot seq, and cached note key).
      * Call when a note is deleted so stale data doesn't linger.
      */
     suspend fun clearNoteState(noteId: String) {
         kernel.setSecret("sync_sv_$noteId", "")
         kernel.setSecret("sync_doc_$noteId", "")
         kernel.setSecret("sync_seq_$noteId", "")
+        kernel.setSecret("sync_ss_$noteId", "")
         kernel.setSecret("sync_nk_$noteId", "")
     }
 
@@ -279,6 +294,7 @@ class StateStore(private val kernel: TwoNoteKernel) {
         private const val VAULT_PRIV_KEY      = "sync_vault_priv_raw"
         private const val SYNC_INTERVAL_KEY   = "sync_interval_secs"
         private const val WORKSPACE_ID_KEY    = "sync_workspace_id"
+        private const val DEVICE_ID_KEY       = "sync_device_id"
         private const val MIGRATION_VERSION_KEY = "sync_migration_version"
     }
 }

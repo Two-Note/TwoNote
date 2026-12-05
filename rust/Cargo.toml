@@ -10,3 +10,6 @@ yrs = "0.27"
 [lib]
 name = "twonote_crdt"
 crate-type = ["cdylib", "staticlib"]
+
+[lints.rust]
+unsafe_code = "forbid"

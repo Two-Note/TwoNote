@@ -40,7 +40,18 @@ internal const val DEFAULT_OIDC_SCOPES = "openid,profile"
  * Reads the sync server base URL from settings, falling back to [DEFAULT_SYNC_SERVER_URL].
  */
 internal suspend fun TwoNoteKernel.getServerUrl(): String {
-    return getSettingOrDefault(SYNC_SERVER_URL_KEY, DEFAULT_SYNC_SERVER_URL) as String
+    val raw = getSettingOrDefault(SYNC_SERVER_URL_KEY, DEFAULT_SYNC_SERVER_URL) as String
+    return normalizeServerUrl(raw)
+}
+
+/**
+ * Normalizes a user-supplied server URL by trimming whitespace, stripping trailing
+ * slashes, and prepending `http://` when no scheme is specified.
+ */
+internal fun normalizeServerUrl(raw: String): String {
+    val trimmed = raw.trim().trimEnd('/')
+    if (trimmed.isEmpty()) return DEFAULT_SYNC_SERVER_URL
+    return if ("://" in trimmed) trimmed else "http://$trimmed"
 }
 
 /**

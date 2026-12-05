@@ -1,13 +1,16 @@
 package org.twonote.routes
 
-import io.ktor.http.*
-import io.ktor.server.auth.*
-import io.ktor.server.auth.jwt.*
-import io.ktor.server.plugins.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
-import org.jetbrains.exposed.exceptions.ExposedSQLException
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.auth.authenticate
+import io.ktor.server.plugins.NotFoundException
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.routing.route
 import org.twonote.repositories.NoteKeyRepository
 import org.twonote.repositories.NoteRepository
 import org.twonote.repositories.UserRepository
@@ -18,55 +21,47 @@ import org.twonote.sync.api.NoteListItem
 import org.twonote.sync.api.RegisterNoteRequest
 import org.twonote.sync.api.RegisterNoteResponse
 import org.twonote.sync.api.ShareNoteRequest
-import java.util.Base64
-import java.util.UUID
 
 /**
  * Registers note and note-key routes:
  *
- * - `GET  /workspaces/{wsId}/notes`    — list notes in a workspace
- * - `POST /workspaces/{wsId}/notes`    — register a new note
- * - `DELETE /notes/{noteId}`           — soft-delete a note
- * - `GET  /notes/{noteId}/key`         — get caller's encrypted NoteKey
- * - `PUT  /notes/{noteId}/key`         — store/update caller's encrypted NoteKey
- * - `POST /notes/{noteId}/share`       — share NoteKey with another user
+ * - `GET    /workspaces/{wsId}/notes` — list notes in a workspace
+ * - `POST   /workspaces/{wsId}/notes` — register a new note (or restore soft-deleted)
+ * - `DELETE /notes/{noteId}`          — soft-delete a note
+ * - `GET    /notes/{noteId}/key`      — get caller's encrypted NoteKey
+ * - `PUT    /notes/{noteId}/key`      — store/update caller's encrypted NoteKey
+ * - `POST   /notes/{noteId}/share`    — share NoteKey with another workspace member
  */
-fun Route.noteRoutes() {
+fun Route.noteRoutes(
+    users: UserRepository,
+    workspaces: WorkspaceRepository,
+    notes: NoteRepository,
+    noteKeys: NoteKeyRepository,
+) {
     authenticate("auth-oidc") {
 
         // ── Notes per workspace ─────────────────────────────────────────────
         route("/workspaces/{wsId}/notes") {
 
             get {
-                val sub  = call.principal<JWTPrincipal>()!!.payload.subject
-                val user = UserRepository.findOrCreateByOidcSub(sub)
-                val wsId = call.parameters["wsId"]?.let { UUID.fromString(it) }
-                    ?: return@get call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val wsId = call.requireUuidParam("wsId")
+                assertWorkspaceAccess(workspaces, wsId, user.id)
 
-                if (!WorkspaceRepository.isMember(wsId, user.id))
-                    return@get call.respond(HttpStatusCode.Forbidden)
-
-                val notes = NoteRepository.listByWorkspace(wsId)
-                call.respond(notes.map { NoteListItem(it.id.toString(), it.path, deleted = it.deletedAt != null) })
+                val list = notes.listByWorkspace(wsId)
+                call.respond(list.map { NoteListItem(it.id.toString(), it.path, deleted = it.deletedAt != null) })
             }
 
             post {
-                val sub  = call.principal<JWTPrincipal>()!!.payload.subject
-                val user = UserRepository.findOrCreateByOidcSub(sub)
-                val wsId = call.parameters["wsId"]?.let { UUID.fromString(it) }
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
-
-                if (!WorkspaceRepository.isMember(wsId, user.id))
-                    return@post call.respond(HttpStatusCode.Forbidden)
+                val user = call.requireUser(users)
+                val wsId = call.requireUuidParam("wsId")
+                assertWorkspaceAccess(workspaces, wsId, user.id)
 
                 val req = call.receive<RegisterNoteRequest>()
+                if (req.path.isBlank()) throw InvalidRequestException("Note path must not be blank")
 
-                try {
-                    val note = NoteRepository.register(wsId, req.path)
-                    call.respond(HttpStatusCode.Created, RegisterNoteResponse(note.id.toString()))
-                } catch (e: ExposedSQLException) {
-                    call.respond(HttpStatusCode.Conflict, mapOf("error" to "A note at that path already exists"))
-                }
+                val note = notes.register(wsId, req.path)
+                call.respond(HttpStatusCode.Created, RegisterNoteResponse(note.id.toString()))
             }
         }
 
@@ -74,57 +69,53 @@ fun Route.noteRoutes() {
         route("/notes/{noteId}") {
 
             delete {
-                val sub    = call.principal<JWTPrincipal>()!!.payload.subject
-                val user   = UserRepository.findOrCreateByOidcSub(sub)
-                val noteId = call.parameters["noteId"]?.let { UUID.fromString(it) }
-                    ?: return@delete call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val noteId = call.requireUuidParam("noteId")
 
-                NoteRepository.assertAccess(noteId, user.id)
-                NoteRepository.softDelete(noteId)
+                notes.assertAccess(noteId, user.id)
+                notes.softDelete(noteId)
                 call.respond(HttpStatusCode.NoContent)
             }
 
-            // ── Note key ───────────────────────────────────────────────────
             get("/key") {
-                val sub    = call.principal<JWTPrincipal>()!!.payload.subject
-                val user   = UserRepository.findOrCreateByOidcSub(sub)
-                val noteId = call.parameters["noteId"]?.let { UUID.fromString(it) }
-                    ?: return@get call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val noteId = call.requireUuidParam("noteId")
 
-                NoteRepository.assertAccess(noteId, user.id)
-                val key = NoteKeyRepository.findKey(noteId, user.id)
+                notes.assertAccess(noteId, user.id)
+                val key = noteKeys.findKey(noteId, user.id)
                     ?: return@get call.respond(HttpStatusCode.NotFound)
 
-                call.respond(NoteKeyResponse(Base64.getEncoder().encodeToString(key)))
+                call.respond(NoteKeyResponse(key.encodeBase64()))
             }
 
             put("/key") {
-                val sub    = call.principal<JWTPrincipal>()!!.payload.subject
-                val user   = UserRepository.findOrCreateByOidcSub(sub)
-                val noteId = call.parameters["noteId"]?.let { UUID.fromString(it) }
-                    ?: return@put call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val noteId = call.requireUuidParam("noteId")
 
-                NoteRepository.assertAccess(noteId, user.id)
+                notes.assertAccess(noteId, user.id)
                 val req = call.receive<NoteKeyRequest>()
-                NoteKeyRepository.upsert(noteId, user.id, Base64.getDecoder().decode(req.encryptedKey))
+                noteKeys.upsert(noteId, user.id, req.encryptedKey.decodeBase64OrThrow("encryptedKey"))
                 call.respond(HttpStatusCode.NoContent)
             }
 
             post("/share") {
-                val sub    = call.principal<JWTPrincipal>()!!.payload.subject
-                val user   = UserRepository.findOrCreateByOidcSub(sub)
-                val noteId = call.parameters["noteId"]?.let { UUID.fromString(it) }
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val noteId = call.requireUuidParam("noteId")
 
-                NoteRepository.assertAccess(noteId, user.id)
-                val req          = call.receive<ShareNoteRequest>()
-                val targetUserId = runCatching { UUID.fromString(req.targetUserId) }.getOrNull()
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val note = notes.assertAccess(noteId, user.id)
+                val req = call.receive<ShareNoteRequest>()
+                val targetUserId = parseUuidOrThrow(req.targetUserId, "targetUserId")
 
-                NoteKeyRepository.upsert(
-                    noteId,
-                    targetUserId,
-                    Base64.getDecoder().decode(req.encryptedKeyForTarget)
+                users.findById(targetUserId)
+                    ?: throw NotFoundException("Target user not found")
+                if (!workspaces.isMember(note.workspaceId, targetUserId)) {
+                    throw InvalidRequestException("Target user is not a member of this workspace")
+                }
+
+                noteKeys.upsert(
+                    noteId = noteId,
+                    userId = targetUserId,
+                    encryptedKey = req.encryptedKeyForTarget.decodeBase64OrThrow("encryptedKeyForTarget"),
                 )
                 call.respond(HttpStatusCode.NoContent)
             }

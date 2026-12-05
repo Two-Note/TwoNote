@@ -1,15 +1,18 @@
 package org.twonote.repositories
 
+import org.jetbrains.exposed.exceptions.ExposedSQLException
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
-import org.jetbrains.exposed.sql.update
 import org.jetbrains.exposed.sql.transactions.transaction
+import org.jetbrains.exposed.sql.update
 import org.twonote.db.tables.UserKeys
-import org.twonote.sync.api.UploadKeysRequest
-import org.twonote.sync.api.UserKeysResponse
-import java.util.Base64
 import java.util.UUID
 
+/**
+ * Decoded E2EE user keypair bundle stored in `user_keys`.
+ *
+ * All byte arrays contain raw DER/ciphertext/salt bytes (never base64).
+ */
 data class UserKeyRow(
     val userId: UUID,
     val publicKey: ByteArray,
@@ -20,32 +23,54 @@ data class UserKeyRow(
     val recoveryKdfSalt: ByteArray,
 )
 
-object UserKeyRepository {
+/** Repository for storing and retrieving user E2EE keypair blobs. */
+interface UserKeyRepository {
+    /** Inserts a new keypair bundle for [keys.userId]. */
+    fun insert(keys: UserKeyRow)
 
-    fun insert(userId: UUID, req: UploadKeysRequest) = transaction {
-        UserKeys.insert {
-            it[UserKeys.userId]                      = userId
-            it[UserKeys.publicKey]                   = Base64.getDecoder().decode(req.publicKey)
-            it[UserKeys.encryptedPrivateKey]         = Base64.getDecoder().decode(req.encryptedPrivateKey)
-            it[UserKeys.kdfSalt]                     = Base64.getDecoder().decode(req.kdfSalt)
-            it[UserKeys.kdfIterations]               = req.kdfIterations
-            it[UserKeys.recoveryEncryptedPrivateKey] = Base64.getDecoder().decode(req.recoveryEncryptedPrivateKey)
-            it[UserKeys.recoveryKdfSalt]             = Base64.getDecoder().decode(req.recoveryKdfSalt)
+    /** Updates an existing keypair bundle; returns `true` if a row was updated. */
+    fun update(keys: UserKeyRow): Boolean
+
+    /** Returns the full keypair bundle for [userId], or `null` if not yet uploaded. */
+    fun findByUserId(userId: UUID): UserKeyRow?
+
+    /** Returns only the DER-encoded RSA public key for [userId], or `null` if absent. */
+    fun findPublicKeyByUserId(userId: UUID): ByteArray?
+}
+
+/** Exposed/PostgreSQL implementation of [UserKeyRepository]. */
+class ExposedUserKeyRepository : UserKeyRepository {
+
+    override fun insert(keys: UserKeyRow) {
+        try {
+            transaction {
+                UserKeys.insert {
+                    it[UserKeys.userId]                      = keys.userId
+                    it[UserKeys.publicKey]                   = keys.publicKey
+                    it[UserKeys.encryptedPrivateKey]         = keys.encryptedPrivateKey
+                    it[UserKeys.kdfSalt]                     = keys.kdfSalt
+                    it[UserKeys.kdfIterations]               = keys.kdfIterations
+                    it[UserKeys.recoveryEncryptedPrivateKey] = keys.recoveryEncryptedPrivateKey
+                    it[UserKeys.recoveryKdfSalt]             = keys.recoveryKdfSalt
+                }
+            }
+        } catch (_: ExposedSQLException) {
+            throw ConflictException("Keys already exist — use PUT to update")
         }
     }
 
-    fun update(userId: UUID, req: UploadKeysRequest) = transaction {
-        UserKeys.update({ UserKeys.userId eq userId }) {
-            it[UserKeys.publicKey]                   = Base64.getDecoder().decode(req.publicKey)
-            it[UserKeys.encryptedPrivateKey]         = Base64.getDecoder().decode(req.encryptedPrivateKey)
-            it[UserKeys.kdfSalt]                     = Base64.getDecoder().decode(req.kdfSalt)
-            it[UserKeys.kdfIterations]               = req.kdfIterations
-            it[UserKeys.recoveryEncryptedPrivateKey] = Base64.getDecoder().decode(req.recoveryEncryptedPrivateKey)
-            it[UserKeys.recoveryKdfSalt]             = Base64.getDecoder().decode(req.recoveryKdfSalt)
-        }
+    override fun update(keys: UserKeyRow): Boolean = transaction {
+        UserKeys.update({ UserKeys.userId eq keys.userId }) {
+            it[UserKeys.publicKey]                   = keys.publicKey
+            it[UserKeys.encryptedPrivateKey]         = keys.encryptedPrivateKey
+            it[UserKeys.kdfSalt]                     = keys.kdfSalt
+            it[UserKeys.kdfIterations]               = keys.kdfIterations
+            it[UserKeys.recoveryEncryptedPrivateKey] = keys.recoveryEncryptedPrivateKey
+            it[UserKeys.recoveryKdfSalt]             = keys.recoveryKdfSalt
+        } > 0
     }
 
-    fun findByUserId(userId: UUID): UserKeyRow? = transaction {
+    override fun findByUserId(userId: UUID): UserKeyRow? = transaction {
         UserKeys.selectAll()
             .where { UserKeys.userId eq userId }
             .firstOrNull()
@@ -62,22 +87,10 @@ object UserKeyRepository {
             }
     }
 
-    fun findPublicKeyByUserId(userId: UUID): ByteArray? = transaction {
+    override fun findPublicKeyByUserId(userId: UUID): ByteArray? = transaction {
         UserKeys.selectAll()
             .where { UserKeys.userId eq userId }
             .firstOrNull()
             ?.get(UserKeys.publicKey)
     }
-}
-
-fun UserKeyRow.toResponse(): UserKeysResponse {
-    val enc = Base64.getEncoder()
-    return UserKeysResponse(
-        publicKey                   = enc.encodeToString(publicKey),
-        encryptedPrivateKey         = enc.encodeToString(encryptedPrivateKey),
-        kdfSalt                     = enc.encodeToString(kdfSalt),
-        kdfIterations               = kdfIterations,
-        recoveryEncryptedPrivateKey = enc.encodeToString(recoveryEncryptedPrivateKey),
-        recoveryKdfSalt             = enc.encodeToString(recoveryKdfSalt),
-    )
 }

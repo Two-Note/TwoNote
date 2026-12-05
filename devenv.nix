@@ -32,7 +32,6 @@
     curl
     unzip
     nodejs
-    podman
     podman-compose
     dpkg
     fakeroot
@@ -159,6 +158,7 @@
     run-android.exec = ''
       set -euo pipefail
       PORT="''${NGINX_PORT:-8090}"
+      OIDC_PORT="''${OIDC_PORT:-9400}"
 
       if ! adb get-state >/dev/null 2>&1; then
         echo "Expected one connected Android device or running emulator."
@@ -166,8 +166,9 @@
         exit 1
       fi
 
-      echo "Forwarding Android localhost:$PORT to host localhost:$PORT..."
+      echo "Forwarding Android localhost:$PORT and localhost:$OIDC_PORT to host..."
       adb reverse "tcp:$PORT" "tcp:$PORT"
+      adb reverse "tcp:$OIDC_PORT" "tcp:$OIDC_PORT"
       echo "Building TwoNote..."
       ./gradlew :composeApp:assembleDebug
 
@@ -415,6 +416,33 @@ PY
       stages = [ "commit-msg" ];
       language = "system";
     };
+
+    rust-fmt = {
+      enable = true;
+      name = "cargo fmt (rust)";
+      entry = "cargo fmt --manifest-path rust/Cargo.toml --check";
+      files = "^rust/.*\\.rs$";
+      pass_filenames = false;
+      language = "system";
+    };
+
+    rust-clippy = {
+      enable = true;
+      name = "cargo clippy (rust)";
+      entry = "cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings";
+      files = "^rust/.*";
+      pass_filenames = false;
+      language = "system";
+    };
+
+    rust-test = {
+      enable = true;
+      name = "cargo test (rust)";
+      entry = "cargo test --manifest-path rust/Cargo.toml";
+      files = "^rust/.*";
+      pass_filenames = false;
+      language = "system";
+    };
   };
 
   # Configure local.properties if needed when entering shell
@@ -464,7 +492,7 @@ PY
     echo "   run-server     - Run backend server locally"
     echo "   run-web-wasm   - Run Web Wasm in dev mode with live reload"
     echo "   run-web-js     - Run Web JS in dev mode with live reload"
-    echo "   run-android    - Install Android app and reverse nginx port 8090"
+    echo "   run-android    - Install Android app and reverse nginx (8090) and OIDC (9400) ports"
     echo "   services-up         - Start Podman dev services (compose.yml)"
     echo "   services-down       - Stop Podman dev services"
   '';

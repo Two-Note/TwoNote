@@ -4,9 +4,11 @@ import aws.sdk.kotlin.runtime.auth.credentials.StaticCredentialsProvider
 import aws.sdk.kotlin.services.s3.S3Client
 import aws.sdk.kotlin.services.s3.presigners.presignGetObject
 import aws.sdk.kotlin.services.s3.presigners.presignPutObject
+import aws.sdk.kotlin.services.s3.model.DeleteObjectRequest
 import aws.sdk.kotlin.services.s3.model.GetObjectRequest
 import aws.sdk.kotlin.services.s3.model.PutObjectRequest
 import aws.smithy.kotlin.runtime.net.url.Url
+import org.twonote.config.ServerConfig
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -31,16 +33,15 @@ import kotlin.time.Duration.Companion.seconds
  * `S3_EXTERNAL_ENDPOINT=http://127.0.0.1:3900` in your `.env` so Android
  * devices can reach Garage directly.
  */
-class GarageS3Client {
+class GarageS3Client(
+    config: ServerConfig.S3Config = ServerConfig.fromEnvironment().s3,
+) : ObjectStorageClient {
 
-    private fun env(key: String, default: String): String =
-        System.getenv(key) ?: System.getProperty(key) ?: default
-
-    private val bucket           = env("S3_BUCKET",            "twonote")
-    private val endpoint         = env("S3_ENDPOINT",          "http://localhost:3900")
-    private val externalEndpoint = env("S3_EXTERNAL_ENDPOINT", endpoint)
-    private val accessKey        = env("S3_ACCESS_KEY",        "twonote-access-key")
-    private val secretKey        = env("S3_SECRET_KEY",        "twonote-secret-key")
+    private val bucket           = config.bucket
+    private val endpoint         = config.endpoint
+    private val externalEndpoint = config.externalEndpoint
+    private val accessKey        = config.accessKey
+    private val secretKey        = config.secretKey
 
     init {
         org.slf4j.LoggerFactory.getLogger(GarageS3Client::class.java).info("endpoint={} externalEndpoint={}", endpoint, externalEndpoint)
@@ -56,16 +57,23 @@ class GarageS3Client {
         }
     }
 
-    suspend fun presignedPutUrl(key: String, expirySeconds: Int = 900): String {
+    override suspend fun presignedPutUrl(key: String, expirySeconds: Int): String {
         val request = PutObjectRequest { bucket = this@GarageS3Client.bucket; this.key = key }
         return client.presignPutObject(request, expirySeconds.seconds).url.toString()
             .rebaseToExternal()
     }
 
-    suspend fun presignedGetUrl(key: String, expirySeconds: Int = 900): String {
+    override suspend fun presignedGetUrl(key: String, expirySeconds: Int): String {
         val request = GetObjectRequest { bucket = this@GarageS3Client.bucket; this.key = key }
         return client.presignGetObject(request, expirySeconds.seconds).url.toString()
             .rebaseToExternal()
+    }
+
+    override suspend fun deleteObject(key: String) {
+        client.deleteObject(DeleteObjectRequest {
+            bucket = this@GarageS3Client.bucket
+            this.key = key
+        })
     }
 
     /**

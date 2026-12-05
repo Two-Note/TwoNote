@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
 import org.jetbrains.exposed.sql.Database
+import org.twonote.config.ServerConfig
 
 /**
  * Initialises the database connection pool and runs Flyway migrations.
@@ -22,18 +23,18 @@ import org.jetbrains.exposed.sql.Database
  */
 object DatabaseFactory {
 
-    fun init() {
-        val ds = buildDataSource()
+    fun init(config: ServerConfig.DbConfig = ServerConfig.fromEnvironment().db) {
+        val ds = buildDataSource(config)
         runMigrations(ds)
         Database.connect(ds)
     }
 
-    private fun buildDataSource(): HikariDataSource {
+    private fun buildDataSource(dbConfig: ServerConfig.DbConfig): HikariDataSource {
         val config = HikariConfig().apply {
-            jdbcUrl         = System.getenv("DB_URL")       ?: "jdbc:postgresql://localhost:5432/twonote"
-            username        = System.getenv("DB_USER")      ?: "twonote"
-            password        = System.getenv("DB_PASSWORD")  ?: "twonote"
-            maximumPoolSize = System.getenv("DB_POOL_SIZE")?.toIntOrNull() ?: 10
+            jdbcUrl         = dbConfig.url
+            username        = dbConfig.user
+            password        = dbConfig.password
+            maximumPoolSize = dbConfig.poolSize
             driverClassName = "org.postgresql.Driver"
             isAutoCommit    = false
             transactionIsolation = "TRANSACTION_REPEATABLE_READ"

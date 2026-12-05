@@ -55,33 +55,37 @@ internal class WorkspaceSyncManager(
      */
     internal suspend fun syncWorkspaceFiles(
         workspaceId: String,
-        api: SyncApiClient,
+        api: SyncApi,
         vaultCreds: StateStore.VaultCredentials,
         pullOnly: Boolean = false,
     ) {
         kernel.logD("WorkspaceSyncManager: starting for workspaceId=$workspaceId pullOnly=$pullOnly")
 
+        // ── Collect server state ──────────────────────────────────────────────
+        val serverFiles: List<WorkspaceFileItem> = try {
+            api.listWorkspaceFiles(workspaceId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            kernel.logW("WorkspaceSyncManager: failed to list server files — ${e.message}")
+            return
+        }
+        val serverMap: Map<String, WorkspaceFileItem> = serverFiles.associateBy { it.path }
+
         val rawKey = try {
-            resolveWorkspaceKey(workspaceId, api, vaultCreds)
+            resolveWorkspaceKey(workspaceId, api, vaultCreds, hasServerFiles = serverFiles.isNotEmpty())
         } catch (e: IllegalStateException) {
             if (e.message?.contains("Vault locked") == true) {
                 kernel.logW("WorkspaceSyncManager: vault is locked, aborting sync")
                 return
             }
             throw e
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Throwable) {
-            kernel.logE("WorkspaceSyncManager: failed to decrypt workspace key (wrong vault password or stale vault)", e)
+            kernel.logE("WorkspaceSyncManager: failed to resolve/decrypt workspace key", e)
             throw e
         }
-
-        // ── Collect server state ──────────────────────────────────────────────
-        val serverFiles: List<WorkspaceFileItem> = try {
-            api.listWorkspaceFiles(workspaceId)
-        } catch (e: Exception) {
-            kernel.logW("WorkspaceSyncManager: failed to list server files — ${e.message}")
-            return
-        }
-        val serverMap: Map<String, WorkspaceFileItem> = serverFiles.associateBy { it.path }
 
         // ── Collect local state (paths + hashes) ──────────────────────────────
         // Treat a missing workspace directory as an empty local state so server
@@ -134,14 +138,19 @@ internal class WorkspaceSyncManager(
                                 // Treat server as unchanged:
                                 //   - local changed  → upload (sets the hash for future cycles)
                                 //   - local unchanged → skip   (avoids infinite re-download loop)
-                                if (!pullOnly && (syncedHash == null || localHash != syncedHash)) {
-                                    kernel.logI("WorkspaceSyncManager: $path server hash unknown, local changed (or first sync) → uploading")
-                                    val bytes = localBytesMap[path]!!
-                                    uploadFile(path, localHash, bytes, workspaceId, rawKey, api)
+                                if (syncedHash == null || localHash != syncedHash) {
+                                    if (pullOnly) {
+                                        kernel.logD("WorkspaceSyncManager: $path server hash unknown, local changed, pull-only → skipping upload")
+                                    } else {
+                                        kernel.logI("WorkspaceSyncManager: $path server hash unknown, local changed (or first sync) → uploading")
+                                        val bytes = localBytesMap[path]!!
+                                        uploadFile(path, localHash, bytes, workspaceId, rawKey, api)
+                                        newSynced[path] = localHash
+                                    }
                                 } else {
                                     kernel.logD("WorkspaceSyncManager: $path server hash unknown, local unchanged → skipping")
+                                    newSynced[path] = localHash
                                 }
-                                newSynced[path] = localHash
                             }
                             syncedHash == null -> {
                                 // First sync: both exist but unknown baseline → server wins.
@@ -247,7 +256,7 @@ internal class WorkspaceSyncManager(
         path: String,
         serverItem: WorkspaceFileItem,
         rawKey: ByteArray,
-        api: SyncApiClient,
+        api: SyncApi,
     ): String {
         kernel.logI("WorkspaceSyncManager: downloading $path (hash=${serverItem.contentHash?.take(8)}…)")
         val ciphertext = api.downloadWorkspaceFile(serverItem.presignedGetUrl)
@@ -265,7 +274,7 @@ internal class WorkspaceSyncManager(
         plaintext: ByteArray,
         workspaceId: String,
         rawKey: ByteArray,
-        api: SyncApiClient,
+        api: SyncApi,
     ) {
         kernel.logI("WorkspaceSyncManager: uploading $path (hash=${contentHash.take(8)}…)")
         val encrypted = SyncCrypto.encryptNote(rawKey, plaintext)
@@ -288,8 +297,9 @@ internal class WorkspaceSyncManager(
      */
     private suspend fun resolveWorkspaceKey(
         workspaceId: String,
-        api: SyncApiClient,
+        api: SyncApi,
         vaultCreds: StateStore.VaultCredentials,
+        hasServerFiles: Boolean,
     ): ByteArray {
         val cached = stateStore.loadWorkspaceKey(workspaceId)
         if (cached != null) {
@@ -298,7 +308,7 @@ internal class WorkspaceSyncManager(
         }
 
         kernel.logD("WorkspaceSyncManager: fetching workspace key from server for $workspaceId")
-        val keyResp = try { api.getWorkspaceKeyOrNull(workspaceId) } catch (_: Exception) { null }
+        val keyResp = api.getWorkspaceKeyOrNull(workspaceId)
 
         if (keyResp != null) {
             val encKey     = decodeBase64(keyResp.encryptedKey)
@@ -312,7 +322,11 @@ internal class WorkspaceSyncManager(
             return rawKey
         }
 
-        // No key on server yet — generate, upload, cache.
+        if (hasServerFiles) {
+            error("Workspace key missing on server for $workspaceId while encrypted files already exist — aborting to avoid key overwrite")
+        }
+
+        // No key on server yet and no files exist — generate, upload, cache.
         kernel.logI("WorkspaceSyncManager: generating workspace key for $workspaceId")
         val rawKey    = SyncCrypto.generateNoteKey()
         val pubKeyDer = decodeBase64(vaultCreds.publicKey)

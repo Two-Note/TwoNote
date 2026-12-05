@@ -1,5 +1,7 @@
 package org.twonote.plugins.sync
 
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -14,8 +16,11 @@ private val json = Json { ignoreUnknownKeys = true }
  *
  * Stored as a JSON blob under a single kernel secret key so the sync engine
  * can look up a noteId by path (and vice versa) without hitting the network.
+ * All read-modify-write operations are serialized via [mutex].
  */
 class NoteIndex(private val kernel: TwoNoteKernel) {
+
+    private val mutex = Mutex()
 
     @Serializable
     private data class NoteIndexData(
@@ -33,7 +38,7 @@ class NoteIndex(private val kernel: TwoNoteKernel) {
     }
 
     /** Register a new path → noteId mapping (or overwrite existing). */
-    suspend fun put(path: String, noteId: String) {
+    suspend fun put(path: String, noteId: String) = mutex.withLock {
         val data = load()
         save(data.copy(
             byPath   = data.byPath   + (path   to noteId),
@@ -42,9 +47,9 @@ class NoteIndex(private val kernel: TwoNoteKernel) {
     }
 
     /** Remove a note by path (e.g. after local deletion). */
-    suspend fun removeByPath(path: String) {
+    suspend fun removeByPath(path: String) = mutex.withLock {
         val data   = load()
-        val noteId = data.byPath[path] ?: return
+        val noteId = data.byPath[path] ?: return@withLock
         save(data.copy(
             byPath   = data.byPath   - path,
             byNoteId = data.byNoteId - noteId,
@@ -52,16 +57,16 @@ class NoteIndex(private val kernel: TwoNoteKernel) {
     }
 
     /** Look up the server `noteId` for a local file path. Returns null if unknown. */
-    suspend fun noteIdForPath(path: String): String? = load().byPath[path]
+    suspend fun noteIdForPath(path: String): String? = mutex.withLock { load().byPath[path] }
 
     /** Look up the local path for a server `noteId`. Returns null if unknown. */
-    suspend fun pathForNoteId(noteId: String): String? = load().byNoteId[noteId]
+    suspend fun pathForNoteId(noteId: String): String? = mutex.withLock { load().byNoteId[noteId] }
 
     /** All known paths (keys registered via [put]). */
-    suspend fun allPaths(): Set<String> = load().byPath.keys
+    suspend fun allPaths(): Set<String> = mutex.withLock { load().byPath.keys }
 
     /** Remove all entries (e.g. when a different user's token is detected). */
-    suspend fun clear() {
+    suspend fun clear() = mutex.withLock {
         save(NoteIndexData())
     }
 

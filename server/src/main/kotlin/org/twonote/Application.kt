@@ -1,20 +1,19 @@
 package org.twonote
 
 
-import io.ktor.http.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
-import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import org.twonote.auth.OidcService
+import org.twonote.config.ServerConfig
 import org.twonote.db.DatabaseFactory
-import org.twonote.models.ApiError
 import org.twonote.plugins.configureHTTP
 import org.twonote.plugins.configureSecurity
 import org.twonote.plugins.configureSerialization
-import org.twonote.repositories.AccessDeniedException
+import org.twonote.plugins.configureStatusPages
+import org.twonote.repositories.SyncRepositories
 import org.twonote.routes.authRoutes
 import org.twonote.routes.noteRoutes
 import org.twonote.routes.noteUpdateRoutes
@@ -23,17 +22,18 @@ import org.twonote.routes.syncUserKeyRoutes
 import org.twonote.routes.userRoutes
 import org.twonote.routes.workspaceFileRoutes
 import org.twonote.routes.workspaceRoutes
+import org.twonote.s3.GarageS3Client
 
 /**
  * Application entry point.
  *
- * Starts an embedded [Netty] server on port `8080` and delegates all setup to [Application.module].
+ * Loads `.env` overrides, reads [ServerConfig], and starts an embedded [Netty] server
+ * delegating all setup to [Application.module].
  */
 fun main() {
     loadDotEnv()
-    val host = System.getenv("SERVER_HOST") ?: System.getProperty("SERVER_HOST") ?: "0.0.0.0"
-    val port = (System.getenv("SERVER_PORT") ?: System.getProperty("SERVER_PORT"))?.toIntOrNull() ?: 8081
-    embeddedServer(Netty, port = port, host = host, module = Application::module)
+    val config = ServerConfig.fromEnvironment()
+    embeddedServer(Netty, port = config.port, host = config.host, module = Application::module)
         .start(wait = true)
 }
 
@@ -103,16 +103,19 @@ private fun loadEnvFile(file: java.io.File) {
  * | `OIDC_SCOPES`          | `openid,profile,email`                        | Comma-separated list of scopes                                              |
  */
 fun Application.module() {
-    // ── Database ───────────────────────────────────────────────────────────
-    DatabaseFactory.init()
+    val config = ServerConfig.fromEnvironment()
 
-    // ── Config from env (with dev defaults) ────────────────────────────────
-    val oidcIssuer     = System.getenv("OIDC_ISSUER")        ?: "http://localhost:9400/default"
-    val oidcExternalIssuer = System.getenv("OIDC_EXTERNAL_ISSUER") ?: oidcIssuer
-    val oidcClientId   = System.getenv("OIDC_CLIENT_ID")     ?: "twonote-dev"
-    val oidcScopes     = (System.getenv("OIDC_SCOPES") ?: "openid,profile,email").split(",")
+    // ── Database & Storage ─────────────────────────────────────────────────
+    DatabaseFactory.init(config.db)
+    val repos = SyncRepositories.exposed()
+    val s3    = GarageS3Client(config.s3)
 
-    // ── Auto-discover OIDC endpoints ───────────────────────────────────────
+    // ── OIDC Discovery ─────────────────────────────────────────────────────
+    val oidcIssuer         = config.oidc.issuer
+    val oidcExternalIssuer = config.oidc.externalIssuer
+    val oidcClientId       = config.oidc.clientId
+    val oidcScopes         = config.oidc.scopes
+
     val oidcService = OidcService(oidcIssuer)
     val discovery   = oidcService.discovery
 
@@ -141,25 +144,12 @@ fun Application.module() {
     // ── Plugins ────────────────────────────────────────────────────────────
     configureSerialization()
     configureHTTP()
-    configureSecurity(publicDiscovery)
-    install(StatusPages) {
-        status(HttpStatusCode.NotFound) { call, _ ->
-            call.respond(HttpStatusCode.NotFound, ApiError(status = HttpStatusCode.NotFound.value, code = "NOT_FOUND", message = "The requested resource was not found."))
-        }
-        status(HttpStatusCode.Forbidden) { call, _ ->
-            call.respond(HttpStatusCode.Forbidden, ApiError(status= HttpStatusCode.Forbidden.value, code = "FORBIDDEN", message = "You do not have permission to access this resource."))
-        }
-        exception<io.ktor.server.plugins.NotFoundException> { call, cause ->
-            call.respond(HttpStatusCode.NotFound, ApiError(status = HttpStatusCode.NotFound.value, code = "NOT_FOUND", message = cause.message ?: "Note not found"))
-        }
-        exception<AccessDeniedException> { call, _ ->
-            call.respond(HttpStatusCode.Forbidden, ApiError(status = HttpStatusCode.Forbidden.value, code = "FORBIDDEN", message = "You do not have permission to access this resource."))
-        }
-        exception<Throwable> { call, cause ->
-            call.application.log.error("Unhandled exception", cause)
-            call.respond(HttpStatusCode.InternalServerError, ApiError(HttpStatusCode.InternalServerError.value, code = "INTERNAL_SERVER_ERROR", message = cause.message ?: "An unexpected error occurred."))
-        }
-    }
+    configureSecurity(
+        jwksUri = discovery.jwksUri,
+        issuer = publicDiscovery.issuer,
+    )
+    configureStatusPages()
+
     // ── Routing ────────────────────────────────────────────────────────────
     routing {
         get("/") { call.respondText("Server is running!") }
@@ -171,11 +161,11 @@ fun Application.module() {
         )
 
         userRoutes()
-        syncUserKeyRoutes()
-        workspaceRoutes()
-        noteRoutes()
-        noteUpdateRoutes()
-        snapshotRoutes()
-        workspaceFileRoutes()
+        syncUserKeyRoutes(repos.users, repos.userKeys)
+        workspaceRoutes(repos.users, repos.workspaces)
+        noteRoutes(repos.users, repos.workspaces, repos.notes, repos.noteKeys)
+        noteUpdateRoutes(repos.users, repos.notes, repos.noteKeys, repos.noteUpdates)
+        snapshotRoutes(repos.users, repos.notes, repos.noteSnapshots, s3)
+        workspaceFileRoutes(repos.users, repos.workspaces, repos.workspaceKeys, repos.workspaceFiles, s3)
     }
 }

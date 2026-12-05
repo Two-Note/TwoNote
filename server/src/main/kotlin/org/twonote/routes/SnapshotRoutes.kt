@@ -1,15 +1,18 @@
 package org.twonote.routes
 
-import io.ktor.http.*
-import io.ktor.server.auth.*
-import io.ktor.server.auth.jwt.*
-import io.ktor.server.request.*
-import io.ktor.server.response.*
-import io.ktor.server.routing.*
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.log
+import io.ktor.server.auth.authenticate
+import io.ktor.server.request.receive
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.route
 import org.twonote.repositories.NoteRepository
 import org.twonote.repositories.NoteSnapshotRepository
 import org.twonote.repositories.UserRepository
-import org.twonote.s3.GarageS3Client
+import org.twonote.s3.ObjectStorageClient
 import org.twonote.sync.api.ConfirmSnapshotRequest
 import org.twonote.sync.api.PrepareSnapshotResponse
 import org.twonote.sync.api.SnapshotResponse
@@ -18,23 +21,26 @@ import java.util.UUID
 /**
  * Registers snapshot routes:
  *
- * - `GET  /notes/{noteId}/snapshot`          — get latest snapshot + presigned GET URL
- * - `POST /notes/{noteId}/snapshot/prepare`  — allocate S3 key + presigned PUT URL
- * - `POST /notes/{noteId}/snapshot/confirm`  — record snapshot row after upload
+ * - `GET  /notes/{noteId}/snapshot`         — get latest confirmed snapshot + presigned GET URL
+ * - `POST /notes/{noteId}/snapshot/prepare` — allocate S3 key + presigned PUT URL
+ * - `POST /notes/{noteId}/snapshot/confirm` — mark snapshot confirmed after S3 upload
  */
-fun Route.snapshotRoutes(s3: GarageS3Client = GarageS3Client()) {
+fun Route.snapshotRoutes(
+    users: UserRepository,
+    notes: NoteRepository,
+    noteSnapshots: NoteSnapshotRepository,
+    s3: ObjectStorageClient,
+) {
     authenticate("auth-oidc") {
         route("/notes/{noteId}/snapshot") {
 
             get {
-                val sub    = call.principal<JWTPrincipal>()!!.payload.subject
-                val user   = UserRepository.findOrCreateByOidcSub(sub)
-                val noteId = call.parameters["noteId"]?.let { UUID.fromString(it) }
-                    ?: return@get call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val noteId = call.requireUuidParam("noteId")
 
-                NoteRepository.assertAccess(noteId, user.id)
+                notes.assertAccess(noteId, user.id)
 
-                val snapshot = NoteSnapshotRepository.findLatest(noteId)
+                val snapshot = noteSnapshots.findLatest(noteId)
                     ?: return@get call.respond(HttpStatusCode.NoContent)
 
                 val getUrl = s3.presignedGetUrl(snapshot.s3Key)
@@ -42,37 +48,36 @@ fun Route.snapshotRoutes(s3: GarageS3Client = GarageS3Client()) {
             }
 
             post("/prepare") {
-                val sub    = call.principal<JWTPrincipal>()!!.payload.subject
-                val user   = UserRepository.findOrCreateByOidcSub(sub)
-                val noteId = call.parameters["noteId"]?.let { UUID.fromString(it) }
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val noteId = call.requireUuidParam("noteId")
 
-                NoteRepository.assertAccess(noteId, user.id)
-
-                val note       = NoteRepository.findById(noteId)!!
+                val note = notes.assertAccess(noteId, user.id)
                 val snapshotId = UUID.randomUUID()
-                val s3Key      = "${note.workspaceId}/${noteId}/${snapshotId}.enc"
+                val s3Key = "${note.workspaceId}/${noteId}/${snapshotId}.enc"
 
-                NoteSnapshotRepository.createWithId(snapshotId, noteId, s3Key)
+                noteSnapshots.createWithId(snapshotId, noteId, s3Key)
                 val putUrl = s3.presignedPutUrl(s3Key)
 
                 call.respond(HttpStatusCode.Created, PrepareSnapshotResponse(snapshotId.toString(), putUrl))
             }
 
             post("/confirm") {
-                val sub    = call.principal<JWTPrincipal>()!!.payload.subject
-                val user   = UserRepository.findOrCreateByOidcSub(sub)
-                val noteId = call.parameters["noteId"]?.let { UUID.fromString(it) }
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val user = call.requireUser(users)
+                val noteId = call.requireUuidParam("noteId")
 
-                NoteRepository.assertAccess(noteId, user.id)
+                notes.assertAccess(noteId, user.id)
 
-                val req        = call.receive<ConfirmSnapshotRequest>()
-                val snapshotId = runCatching { UUID.fromString(req.snapshotId) }.getOrNull()
-                    ?: return@post call.respond(HttpStatusCode.BadRequest)
+                val req = call.receive<ConfirmSnapshotRequest>()
+                val snapshotId = parseUuidOrThrow(req.snapshotId, "snapshotId")
 
-                val updated = NoteSnapshotRepository.confirm(snapshotId, req.seqUpTo)
+                val updated = noteSnapshots.confirm(noteId, snapshotId, req.seqUpTo)
                 if (!updated) return@post call.respond(HttpStatusCode.NotFound)
+
+                val obsoleteKeys = noteSnapshots.deleteOlderSnapshots(noteId, snapshotId)
+                for (key in obsoleteKeys) {
+                    runCatching { s3.deleteObject(key) }
+                        .onFailure { call.application.log.warn("Best-effort S3 delete failed for snapshot $key: ${it.message}") }
+                }
 
                 call.respond(HttpStatusCode.NoContent)
             }
