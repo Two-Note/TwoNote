@@ -1,31 +1,15 @@
 package org.twonote.plugins.markdown
 
-import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.flow.first
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.rememberScrollableState
-import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.serializer
 import org.twonote.api.CoreUISlots
@@ -40,8 +24,6 @@ import org.twonote.api.models.LayerType
 import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
-import org.twonote.components.ToolbarButton
-import org.twonote.components.TooltipPosition
 import org.twonote.plugins.editor.models.LayerContext
 import org.twonote.plugins.editor.models.LayerInstance
 import org.twonote.plugins.editor.models.LayerPlugin
@@ -58,7 +40,11 @@ class StringCodecPlugin : Plugin {
         description = "Simple String content layer plugin",
         namespace = "org.twonote.markdown",
         version = "1.0.0",
-        capabilities = listOf("org.twonote.editor.registerLayer"),
+        capabilities = listOf(
+            "org.twonote.editor.registerLayer",
+            "org.twonote.io.workspace.readBytes",
+            "org.twonote.io.workspace.writeBytes",
+        ),
         dependencies = listOf("org.twonote.editor@^1.0.0"),
         subscribedEvents = listOf("org.twonote.ui.setting.changed", "file_changed")
     )
@@ -75,7 +61,7 @@ class StringCodecPlugin : Plugin {
         kernel.sendRequest<LayerRegistrationResult>(
             targetNamespace = "org.twonote.editor",
             action = "registerLayer",
-            payload = mapOf("plugin" to StringMarkdownLayerPlugin()),
+            payload = mapOf("plugin" to StringMarkdownLayerPlugin(kernel)),
         )
         kernel.subscribe<FileEvent>("file_changed") {
             TocState.refreshSignal.tryEmit(Unit)
@@ -95,7 +81,9 @@ class StringCodecPlugin : Plugin {
  * Provides state serialization via [KSerializer] for [String], mode definitions,
  * and creates [MarkdownLayer] instances per editor session.
  */
-class StringMarkdownLayerPlugin : LayerPlugin {
+class StringMarkdownLayerPlugin(
+    private val pluginKernel: TwoNoteKernel? = null,
+) : LayerPlugin {
     override val localName = "markdown"
     override val displayName = "Markdown"
     override val localizedDisplayName = localized(I18nKeys.pluginName)
@@ -111,7 +99,7 @@ class StringMarkdownLayerPlugin : LayerPlugin {
      * @suppress — called by the editor plugin's layer factory.
      */
     override fun createInstance(instanceId: String, context: LayerContext): LayerInstance<*> =
-        MarkdownLayer(context)
+        MarkdownLayer(context, pluginKernel)
 }
 
 /**
@@ -129,7 +117,8 @@ class StringMarkdownLayerPlugin : LayerPlugin {
  *   guard to prevent feedback loops from programmatic [scrollTo] clamps
  */
 class MarkdownLayer(
-    context: LayerContext
+    context: LayerContext,
+    private val pluginKernel: TwoNoteKernel? = null,
 ) : LayerInstance<String>(
     pluginId = "org.twonote.markdown:markdown",
     layerType = LayerType.MAIN,
@@ -150,14 +139,16 @@ class MarkdownLayer(
     @Composable
     override fun Render() {
         val scrollOffset by context.scrollOffset.collectAsState()
-        val activeModeId by context.activeModeId.collectAsState()
-        val scrollState = remember { ScrollState(initial = 0) }
+        val panOffsetX by context.panOffsetX.collectAsState()
+        val zoomScale by context.zoomScale.collectAsState()
+        val viewportHeight by context.viewportHeight.collectAsState()
+        val density = LocalDensity.current.density
         val noteParentDir = remember(context.filePath) {
             val dir = context.filePath.substringBeforeLast("/", missingDelimiterValue = "")
             if (dir.isEmpty()) null else dir
         }
 
-        val kernel = LocalAppKernel.current
+        val kernel = pluginKernel ?: LocalAppKernel.current
 
         // Register TOC panel in the right sidebar on mount
         LaunchedEffect(context.instanceId) {
@@ -172,11 +163,16 @@ class MarkdownLayer(
             )
         }
 
-        // Extract headings once state has loaded (non-empty), then on file changes
+        // Extract headings once state has loaded and on content/file changes
         LaunchedEffect(context.instanceId) {
             snapshotFlow { state }.first { it.isNotEmpty() }
             TocState.isMarkdownFileOpen.value = true
             TocState.headings.value = extractHeadings(state)
+        }
+        LaunchedEffect(state) {
+            if (state.isNotEmpty()) {
+                TocState.headings.value = extractHeadings(state)
+            }
         }
         LaunchedEffect(context.instanceId) {
             TocState.refreshSignal.collect {
@@ -184,7 +180,7 @@ class MarkdownLayer(
             }
         }
 
-        // Clear headings and mark file as closed when this layer leaves the tree (non-markdown tab becomes active)
+        // Clear headings and mark file as closed when this layer leaves the tree
         DisposableEffect(Unit) {
             onDispose {
                 TocState.headings.value = emptyList()
@@ -192,89 +188,29 @@ class MarkdownLayer(
             }
         }
 
-        // Internal max of the text box's verticalScroll
-        val internalMax = scrollState.maxValue.coerceAtLeast(0)
-        val extraTranslation = maxOf(0, scrollOffset - internalMax)
-
-        // External → local: follow editor scrollOffset (clamped at internalMax by ScrollState)
-        LaunchedEffect(scrollOffset) {
-            scrollState.scrollTo(scrollOffset)
-        }
-
-        // Local → external: propagate user-initiated text scrolls to editor
-        // isScrollInProgress is false during programmatic scrollTo, so clamped
-        // values from the external→local sync don't create a feedback loop.
-        LaunchedEffect(scrollState) {
-            snapshotFlow { scrollState.value }
-                .collect { value ->
-                    if (scrollState.isScrollInProgress) {
-                        context.updateScrollOffset(value)
-                    }
-                }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .scrollable(
-                    state = rememberScrollableState { delta ->
-                        context.updateScrollOffset(context.scrollOffset.value - delta.roundToInt())
-                        delta
-                    },
-                    orientation = Orientation.Vertical,
-                ),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(900.dp)
-            ) {
-                // Content layer — translates when scrollOffset exceeds internal max
-                Box(
+        // Fixed-width 800.dp document column positioned & scaled inside the shared 2D viewport
+        CompositionLocalProvider(LocalAppKernel provides kernel) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                LiveMarkdownEditor(
+                    content = state,
+                    onContentChange = { state = it },
+                    scrollOffsetPx = scrollOffset,
+                    zoomScale = zoomScale,
+                    viewportHeightPx = viewportHeight,
+                    onScrollOffsetChange = { context.updateScrollOffset(it) },
+                    onContentHeightChanged = { context.reportContentHeight(it) },
+                    onAnchorsChanged = { context.reportAnchors(it) },
+                    noteParentDir = noteParentDir,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { translationY = -extraTranslation.toFloat() }
-                ) {
-                    if (activeModeId.endsWith(":edit")) {
-                        MarkdownEditor(
-                            content = state,
-                            onContentChange = { state = it },
-                            onContentHeightChanged = { context.reportContentHeight(it) },
-                            scrollState = scrollState,
-                        )
-                    } else {
-                        MarkdownPreview(
-                            content = state,
-                            modifier = Modifier.fillMaxSize(),
-                            scrollState = scrollState,
-                            noteParentDir = noteParentDir,
-                            onContentHeightChanged = { context.reportContentHeight(it) },
-                        )
-                    }
-                }
-
-                // Toggle button — visible when markdown layer is active, toggles edit/preview
-                if (activeModeId.startsWith(pluginId)) {
-                    val isEditMode = activeModeId.endsWith(":edit")
-                    val translations = rememberPluginTranslations()
-                    val toggleTooltip = if (isEditMode) translations[I18nKeys.preview] else translations[I18nKeys.edit]
-                    ToolbarButton(
-                        onClick = {
-                            val targetSuffix = if (activeModeId.endsWith(":edit")) "preview" else "edit"
-                            context.dispatchModeChange("$pluginId:$targetSuffix")
+                        .wrapContentWidth(unbounded = true, align = Alignment.Start)
+                        .width(800.dp)
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            scaleX = zoomScale
+                            scaleY = zoomScale
+                            translationX = -(panOffsetX * density * zoomScale)
                         },
-                        modifier = Modifier
-                            .align(alignment = Alignment.TopEnd)
-                            .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(percent = 20)),
-                        iconName = "book",
-                        tooltip = toggleTooltip,
-                        selected = activeModeId.endsWith(":preview"),
-                        iconTint = if (isEditMode) Color.Black else null,
-                        tooltipPosition = TooltipPosition.LEFT,
-                    )
-                }
+                )
             }
         }
     }

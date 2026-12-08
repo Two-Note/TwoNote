@@ -234,7 +234,7 @@ class NoteDocument(private val ydoc: YDocWrapper = YDocWrapper()) {
     // ── PenGroup codec ──────────────────────────────────────────────────────
 
     private fun encodePenGroup(g: PenGroup): String =
-        """{"traceIds":${g.traceIds.joinToString(",", "[", "]") { "\"$it\"" }},"transform":"${g.transform}"}"""
+        """{"traceIds":${g.traceIds.joinToString(",", "[", "]") { "\"$it\"" }},"transform":"${g.transform}","anchorId":"${g.anchorId}","fallbackY":${g.fallbackY}}"""
 
     private fun decodePenGroup(encoded: String): PenGroup {
         val obj        = json.parseToJsonElement(encoded).jsonObject
@@ -245,6 +245,8 @@ class NoteDocument(private val ydoc: YDocWrapper = YDocWrapper()) {
             ?.filter { it.isNotEmpty() }
             ?: emptyList()
         val transform  = obj["transform"]?.toString()?.removeSurrounding("\"") ?: ""
-        return PenGroup(traceIds, transform)
+        val anchorId   = obj["anchorId"]?.toString()?.removeSurrounding("\"") ?: ""
+        val fallbackY  = obj["fallbackY"]?.toString()?.toFloatOrNull() ?: 0f
+        return PenGroup(traceIds, transform, anchorId, fallbackY)
     }
 }

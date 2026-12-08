@@ -1,4 +1,7 @@
 {
     "__locale__": "Pälzisch",
-    "pluginName": "Schdift"
+    "pluginName": "Schdift",
+    "deleteSelected": "Lösche",
+    "mergeGroups": "Zammefasse",
+    "strokeThickness": "Schdiftstärk"
 }

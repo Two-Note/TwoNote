@@ -29,6 +29,7 @@ import androidx.compose.ui.window.PopupProperties
 import org.twonote.icons.IconSize
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Immutable data holder for Hue, Saturation, and Value color components in the HSV color space.
@@ -113,7 +114,13 @@ internal fun String.toColorOrNull(): Color? = try {
  * returning the updated [Color].
  */
 @Composable
-fun ColorPickerScreen(onColorSelected: (Color) -> Unit, actColor: Color) {
+fun ColorPickerScreen(
+    onColorSelected: (Color) -> Unit,
+    actColor: Color,
+    strokeWidth: Float? = null,
+    onStrokeWidthChange: ((Float) -> Unit)? = null,
+    strokeWidthRange: ClosedFloatingPointRange<Float> = 1f..24f,
+) {
     var showPicker by rememberSaveable { mutableStateOf(value = false) }
     var pickedColorArgb by rememberSaveable { mutableStateOf(value = actColor.toArgb()) }
     val pickedColor = remember(key1 = pickedColorArgb) { Color(pickedColorArgb) }
@@ -163,7 +170,7 @@ fun ColorPickerScreen(onColorSelected: (Color) -> Unit, actColor: Color) {
                     modifier = Modifier
                         .width(if (isWideScreen) 520.dp else 300.dp)
                         .then(
-                            other = if (isWideScreen) Modifier.requiredHeight(180.dp)
+                            other = if (isWideScreen && strokeWidth == null) Modifier.requiredHeight(180.dp)
                             else Modifier.wrapContentHeight()
                         ),
                     shape = RoundedCornerShape(size = 24.dp),
@@ -172,7 +179,12 @@ fun ColorPickerScreen(onColorSelected: (Color) -> Unit, actColor: Color) {
                     shadowElevation = 10.dp,
                     border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 ) {
-                    FullColorPicker(selectedColor = pickedColor) { newColor ->
+                    FullColorPicker(
+                        selectedColor = pickedColor,
+                        strokeWidth = strokeWidth,
+                        onStrokeWidthChange = onStrokeWidthChange,
+                        strokeWidthRange = strokeWidthRange,
+                    ) { newColor ->
                         pickedColorArgb = newColor.toArgb()
                         onColorSelected(newColor)
                     }
@@ -196,7 +208,13 @@ fun ColorPickerScreen(onColorSelected: (Color) -> Unit, actColor: Color) {
  * via dragging gestures, text inputs, or preset selection.
  */
 @Composable
-internal fun FullColorPicker(selectedColor: Color, onColorChange: (Color) -> Unit) {
+internal fun FullColorPicker(
+    selectedColor: Color,
+    strokeWidth: Float? = null,
+    onStrokeWidthChange: ((Float) -> Unit)? = null,
+    strokeWidthRange: ClosedFloatingPointRange<Float> = 1f..24f,
+    onColorChange: (Color) -> Unit,
+) {
     val hsvState = remember(key1 = selectedColor) { selectedColor.toHSV() }
     var h by remember { mutableFloatStateOf(value = hsvState.h) }
     var s by remember { mutableFloatStateOf(value = hsvState.s) }
@@ -264,6 +282,14 @@ internal fun FullColorPicker(selectedColor: Color, onColorChange: (Color) -> Uni
                         h = it
                         onColorChange(Color.hsv(hue = h, saturation = s, value = v))
                     }
+                    if (strokeWidth != null && onStrokeWidthChange != null) {
+                        ThicknessSliderRow(
+                            strokeWidth = strokeWidth,
+                            onStrokeWidthChange = onStrokeWidthChange,
+                            valueRange = strokeWidthRange,
+                            previewColor = Color.hsv(hue = h, saturation = s, value = v),
+                        )
+                    }
                 }
 
                 VerticalDivider(
@@ -318,11 +344,63 @@ internal fun FullColorPicker(selectedColor: Color, onColorChange: (Color) -> Uni
                     onColorChange(Color.hsv(hue = h, saturation = s, value = v))
                 }
 
+                if (strokeWidth != null && onStrokeWidthChange != null) {
+                    ThicknessSliderRow(
+                        strokeWidth = strokeWidth,
+                        onStrokeWidthChange = onStrokeWidthChange,
+                        valueRange = strokeWidthRange,
+                        previewColor = Color.hsv(hue = h, saturation = s, value = v),
+                    )
+                }
+
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                 PresetColors(onSelect = onColorChange)
             }
         }
+    }
+}
+
+@Composable
+private fun ThicknessSliderRow(
+    strokeWidth: Float,
+    onStrokeWidthChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    previewColor: Color,
+) {
+    val clamped = strokeWidth.coerceIn(valueRange.start, valueRange.endInclusive)
+    val roundedTenth = (clamped * 10f).roundToInt() / 10f
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(20.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size((clamped * 0.7f).coerceIn(2f, 18f).dp)
+                        .background(previewColor, CircleShape)
+                )
+            }
+            Text(
+                text = "$roundedTenth",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Slider(
+            value = clamped,
+            onValueChange = onStrokeWidthChange,
+            valueRange = valueRange,
+            steps = 0,
+            colors = SliderDefaults.colors(
+                inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant,
+            ),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

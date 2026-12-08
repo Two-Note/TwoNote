@@ -29,8 +29,17 @@ interface LayerContext {
     /** Current scroll offset in pixels for coordinate synchronization across layers. */
     val scrollOffset: StateFlow<Int>
 
+    /** Current horizontal pan offset in logical `dp` for 2D viewport navigation. */
+    val panOffsetX: StateFlow<Float>
+
+    /** Current viewport zoom scale (`1f` = 100%). */
+    val zoomScale: StateFlow<Float>
+
     /** Current viewport height in pixels. Updated by the editor container. */
     val viewportHeight: StateFlow<Int>
+
+    /** Merged spatial anchors published by `BACKGROUND` and `MAIN` layers. */
+    val anchors: StateFlow<Map<String, LayoutAnchor>>
 
     /** Requests input focus for this layer. */
     fun requestFocus()
@@ -40,6 +49,15 @@ interface LayerContext {
 
     /** Updates the scroll offset (typically called by scrollable layers like markdown). */
     fun updateScrollOffset(offset: Int)
+
+    /** Updates the horizontal pan (`dp`) and zoom scale. */
+    fun updatePanAndZoom(panX: Float, zoom: Float)
+
+    /**
+     * Publishes this layer's spatial [anchors] (in logical `dp` document coordinates).
+     * Merged across layers in [EditorSession].
+     */
+    fun reportAnchors(anchors: Map<String, LayoutAnchor>)
 
     /**
      * Reports this layer's content height in pixels.

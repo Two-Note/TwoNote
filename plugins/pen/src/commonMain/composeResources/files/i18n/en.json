@@ -1,4 +1,7 @@
 {
     "__locale__": "English",
-    "pluginName": "Pen"
+    "pluginName": "Pen",
+    "deleteSelected": "Delete",
+    "mergeGroups": "Group",
+    "strokeThickness": "Pen thickness"
 }

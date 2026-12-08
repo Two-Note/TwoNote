@@ -18,9 +18,12 @@ import org.twonote.api.CoreUISlots
 import org.twonote.api.LocalAppKernel
 import org.twonote.api.PluginUIFactory
 import org.twonote.api.TwoNoteKernel
+import org.twonote.api.extensions.getSettingOrDefault
 import org.twonote.api.extensions.logE
 import org.twonote.api.extensions.logI
+import org.twonote.api.extensions.onSettingChanged
 import org.twonote.api.extensions.registerCapability
+import org.twonote.api.extensions.registerSettingSchema
 import org.twonote.api.extensions.sendRequest
 import org.twonote.api.models.EditorOpenRequest
 import org.twonote.api.models.FileEvent
@@ -29,6 +32,10 @@ import org.twonote.api.models.LayerPluginInfo
 import org.twonote.api.models.LayerRegistrationResult
 import org.twonote.api.models.LayerType
 import org.twonote.api.models.ModeChangeRequest
+import org.twonote.api.models.SchemaEntry
+import org.twonote.api.models.SettingType
+import org.twonote.api.models.SettingsSchema
+import org.twonote.api.models.UIHint
 import org.twonote.api.plugin.AutoPlugin
 import org.twonote.api.plugin.Plugin
 import org.twonote.api.plugin.PluginMeta
@@ -36,6 +43,7 @@ import org.twonote.plugins.editor.models.FrontmatterLayer
 import org.twonote.plugins.editor.models.LayerContext
 import org.twonote.plugins.editor.models.LayerInstance
 import org.twonote.plugins.editor.models.LayerPlugin
+import org.twonote.plugins.editor.models.LayoutAnchor
 
 /**
  * Proper [LayerContext] implementation wired to an active [EditorSession].
@@ -55,7 +63,10 @@ private class LayerContextImpl(
     override val activeModeId: StateFlow<String> = session.activeModeId.asStateFlow()
     override val isReadOnly: StateFlow<Boolean> = MutableStateFlow(false)
     override val scrollOffset: StateFlow<Int> = session.scrollOffset.asStateFlow()
+    override val panOffsetX: StateFlow<Float> = session.panOffsetX.asStateFlow()
+    override val zoomScale: StateFlow<Float> = session.zoomScale.asStateFlow()
     override val viewportHeight: StateFlow<Int> = session.viewportHeight.asStateFlow()
+    override val anchors: StateFlow<Map<String, LayoutAnchor>> = session.anchors.asStateFlow()
 
     /** Delegates to [EditorSession.filePath] for the workspace-relative document path. */
     override val filePath: String get() = session.filePath
@@ -69,9 +80,15 @@ private class LayerContextImpl(
     }
 
     override fun updateScrollOffset(offset: Int) {
-        val margin = (session.viewportHeight.value * 0.1f).toInt().coerceAtLeast(1)
-        val maxScroll = maxOf(0, session.contentHeight.value - margin)
-        session.scrollOffset.value = offset.coerceIn(0, maxScroll)
+        session.setScrollOffset(offset)
+    }
+
+    override fun updatePanAndZoom(panX: Float, zoom: Float) {
+        session.setPanAndZoom(panX, zoom)
+    }
+
+    override fun reportAnchors(anchors: Map<String, LayoutAnchor>) {
+        session.setLayerAnchors(layerKey, anchors)
     }
 
     override fun queryLayerState(globalLayerId: String): String? {
@@ -98,13 +115,16 @@ class EditorPlugin : Plugin {
             "org.twonote.io.workspace.write",
             "org.twonote.io.workspace.currentRoot",
             "org.twonote.ui.open",
+            "org.twonote.settings.*",
         ),
         dependencies = listOf(
             "org.twonote.ui@^1.0.0",
-            "org.twonote.io@^1.0.0"
+            "org.twonote.io@^1.0.0",
+            "org.twonote.settings@^1.0.0",
         ),
         subscribedEvents = listOf(
             "org.twonote.ui.tab.closed",
+            "org.twonote.ui.setting.changed",
             "file_changed",
             "plugin_unloaded",
         ),
@@ -114,6 +134,56 @@ class EditorPlugin : Plugin {
     override suspend fun load(kernel: TwoNoteKernel) {
         val layerRegistry = LayerRegistry()
         val editorManager = EditorManager(kernel, layerRegistry)
+
+        var defaultTool = "TEXT"
+        kernel.registerSettingSchema(
+            SettingsSchema(
+                pluginNamespace = "org.twonote.editor",
+                localizedPluginName = localized(I18nKeys.pluginName),
+                entries = listOf(
+                    SchemaEntry(
+                        key = "defaultTool",
+                        displayName = "Default Editor Tool",
+                        type = SettingType.ENUM,
+                        description = "Tool selected automatically when opening or creating a note",
+                        uiHint = UIHint.DROPDOWN,
+                        defaultValue = "TEXT",
+                        options = listOf("TEXT", "PEN"),
+                        localizedDisplayName = localized(I18nKeys.defaultTool),
+                        localizedDescription = localized(I18nKeys.defaultToolDescription),
+                        localizedOptions = mapOf(
+                            "TEXT" to localized(I18nKeys.text),
+                            "PEN" to localized(I18nKeys.pen),
+                        ),
+                    )
+                ),
+            )
+        )
+        defaultTool = (kernel.getSettingOrDefault("defaultTool", "TEXT") as? String)
+            ?.takeIf { it == "TEXT" || it == "PEN" } ?: "TEXT"
+        kernel.onSettingChanged<String>("org.twonote.editor", "defaultTool") { value ->
+            if (value == "TEXT" || value == "PEN") {
+                defaultTool = value
+            }
+        }
+
+        suspend fun resolveDefaultModeId(layers: List<LayerInstance<*>>): String {
+            val currentTool = (kernel.getSettingOrDefault("defaultTool", defaultTool) as? String)
+                ?.takeIf { it == "TEXT" || it == "PEN" } ?: defaultTool
+            if (currentTool == "PEN") {
+                val penLayer = layers.firstOrNull { it.layerType == LayerType.OVERLAY }
+                if (penLayer != null) {
+                    val penMode = layerRegistry.getPluginByPluginId(penLayer.pluginId)
+                        ?.modes?.firstOrNull()?.id ?: "draw"
+                    return "${penLayer.pluginId}:$penMode"
+                }
+            }
+            val mainLayer = layers.firstOrNull { it.layerType == LayerType.MAIN }
+            val mainMode = mainLayer?.let {
+                layerRegistry.getPluginByPluginId(it.pluginId)?.modes?.firstOrNull()?.id
+            } ?: "edit"
+            return "${mainLayer?.pluginId ?: "org.twonote.markdown:markdown"}:$mainMode"
+        }
 
         // -------------------------------------------------------------------
         // registerLayer — PROTECTED
@@ -326,6 +396,7 @@ class EditorPlugin : Plugin {
             // 5. Populate session
             session.layers.addAll(collectedLayers)
             session.zombieLayerData.putAll(zombieData)
+            session.activeModeId.value = resolveDefaultModeId(collectedLayers)
 
             // 6. Register TOOLBAR_TOP and CENTER slots
             if (!registerEditorSessionUI(session, kernel, layerRegistry, request.filePath, tabFileName)) {
@@ -410,6 +481,7 @@ class EditorPlugin : Plugin {
 
             // 5. Populate session
             session.layers.addAll(instances)
+            session.activeModeId.value = resolveDefaultModeId(instances)
 
             // 6. Save initial document to disk
             val saved = editorManager.saveDocument(session.sessionId)

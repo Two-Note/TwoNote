@@ -1,10 +1,17 @@
 {
     "__locale__": "Pälzisch",
+    "pluginName": "Editor",
+    "defaultTool": "Schdandard-Werkzeig",
+    "defaultToolDescription": "Werkzeig, wu beim Uffmache odder Erstelle vun ere Notiz audomadisch ausgewähld werd",
     "edit": "Beärweide",
     "draw": "Male",
     "erase": "Ausradierä",
     "text": "Texscht",
     "pen": "Schdift",
     "eraser": "Radiergummi",
+    "lasso": "Lasso",
+    "zoomIn": "Gräßer mache",
+    "zoomOut": "Klänner mache",
+    "zoomReset": "Zoom zuricksetze",
     "waitingForLayerPlugins": "Waad uff Ewene-Plugins…"
 }

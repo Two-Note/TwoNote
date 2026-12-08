@@ -50,4 +50,6 @@ data class PenData(
 data class PenGroup(
     val traceIds: List<String>,
     val transform: String,
+    val anchorId: String = "",
+    val fallbackY: Float = 0f,
 )

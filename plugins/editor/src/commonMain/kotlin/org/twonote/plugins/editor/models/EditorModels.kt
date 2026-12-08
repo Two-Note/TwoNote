@@ -179,4 +179,24 @@ data class FrontmatterMeta(
     val main_layer: String? = null,
 )
 
+/**
+ * Spatial anchor published by a `BACKGROUND` or `MAIN` layer so `OVERLAY`
+ * layers (such as the pen layer) can attach content to document elements.
+ *
+ * All coordinates are in logical `dp` in document space (before pan/scroll/zoom).
+ *
+ * @property id Unique anchor identifier (e.g. `"b0"` for markdown block 0, `"pdf:page-0"` for PDF page 0).
+ * @property topYDp Vertical position of the anchor's top edge in logical `dp`.
+ * @property heightDp Height of the anchored element in logical `dp`.
+ * @property index Sequential block/page index within its source layer (used to normalize IDs on save).
+ * @property isFixedPage True for fixed-page anchors (e.g. PDF pages) that take priority over reflowable text anchors.
+ */
+data class LayoutAnchor(
+    val id: String,
+    val topYDp: Float,
+    val heightDp: Float,
+    val index: Int = 0,
+    val isFixedPage: Boolean = false,
+)
+
 

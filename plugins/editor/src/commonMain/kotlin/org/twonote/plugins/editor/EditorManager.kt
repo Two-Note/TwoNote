@@ -74,12 +74,17 @@ class EditorManager(
     }
 
     /**
-     * Closes and removes an [EditorSession] by [sessionId].
-     *
-     * Calls [EditorSession.close] which cancels the session scope and disposes all layers.
+     * Flushes a final save for [sessionId], removes it from [openSessions], and closes it.
      */
     fun closeSession(sessionId: String) {
-        openSessions.remove(sessionId)?.close()
+        val session = openSessions.remove(sessionId) ?: return
+        scope.launch {
+            try {
+                saveSession(session)
+            } finally {
+                session.close()
+            }
+        }
     }
 
     /** Closes the session editing [filePath], if any. */
@@ -277,6 +282,10 @@ class EditorManager(
      */
     suspend fun serializeDocument(sessionId: String): String? {
         val session = openSessions[sessionId] ?: return null
+        return serializeSession(session)
+    }
+
+    private suspend fun serializeSession(session: EditorSession): String? {
         val mainInstance = session.layers.find { it.layerType == LayerType.MAIN } ?: return null
 
         val body = mainInstance.state.toString()
@@ -305,9 +314,13 @@ class EditorManager(
 
     suspend fun saveDocument(sessionId: String): Boolean {
         val session = openSessions[sessionId] ?: return false
+        return saveSession(session)
+    }
+
+    private suspend fun saveSession(session: EditorSession): Boolean {
         if (!sanitizePath(session.filePath)) return false
 
-        val serializedContent = serializeDocument(sessionId) ?: return false
+        val serializedContent = serializeSession(session) ?: return false
 
         return try {
             val writeResult = kernel.sendRequest<Unit>(

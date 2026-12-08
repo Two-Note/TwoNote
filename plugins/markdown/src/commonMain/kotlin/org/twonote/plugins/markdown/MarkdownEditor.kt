@@ -249,39 +249,54 @@ private fun AnnotatedString.Builder.appendTableRowContent(content: String) {
 // Callout / Alert block
 // ---------------------------------------------------------------------------
 
-private fun calloutIcon(type: String): String = when (type) {
+internal fun calloutIcon(type: String): String = when (type) {
     "info" -> "info"
     "todo" -> "todo"
     "note" -> "note"
-    "warning" -> "warning"
-    "danger", "error" -> "error"
+    "warning", "warn", "caution", "attention" -> "warning"
+    "danger", "error", "fail", "failure", "missing" -> "error"
     "bug" -> "bug"
-    "tip", "hint" -> "tip"
-    "done", "success" -> "check"
-    "question" -> "question"
+    "tip", "hint", "important" -> "tip"
+    "done", "success", "check" -> "check"
+    "question", "help", "faq" -> "question"
+    "abstract", "summary", "tldr" -> "note"
     else -> "info"
 }
 
-private val CALLOUT_REGEX = Regex("""^\[!(\w+)\]\s*(.*)""")
+internal val CALLOUT_REGEX = Regex("""^\[!(\w+)\]\s*(.*)""")
 
-private val CALLOUT_COLORS = mapOf(
-    "info" to CalloutPalette(0xFF2563EB),
-    "note" to CalloutPalette(0xFF6B7280),
+internal val CALLOUT_COLORS = mapOf(
+    "info" to CalloutPalette(0xFF0284C7),
+    "note" to CalloutPalette(0xFF2563EB),
     "warning" to CalloutPalette(0xFFD97706),
+    "warn" to CalloutPalette(0xFFD97706),
+    "caution" to CalloutPalette(0xFFD97706),
+    "attention" to CalloutPalette(0xFFD97706),
     "danger" to CalloutPalette(0xFFDC2626),
     "error" to CalloutPalette(0xFFDC2626),
+    "fail" to CalloutPalette(0xFFDC2626),
+    "failure" to CalloutPalette(0xFFDC2626),
+    "missing" to CalloutPalette(0xFFDC2626),
     "tip" to CalloutPalette(0xFF059669),
     "hint" to CalloutPalette(0xFF059669),
+    "important" to CalloutPalette(0xFF0891B2),
     "success" to CalloutPalette(0xFF059669),
     "done" to CalloutPalette(0xFF059669),
+    "check" to CalloutPalette(0xFF059669),
     "question" to CalloutPalette(0xFF7C3AED),
+    "help" to CalloutPalette(0xFF7C3AED),
+    "faq" to CalloutPalette(0xFF7C3AED),
     "bug" to CalloutPalette(0xFFDC2626),
     "abstract" to CalloutPalette(0xFF0891B2),
     "summary" to CalloutPalette(0xFF0891B2),
+    "tldr" to CalloutPalette(0xFF0891B2),
     "todo" to CalloutPalette(0xFF2563EB),
+    "example" to CalloutPalette(0xFF7C3AED),
+    "quote" to CalloutPalette(0xFF6B7280),
+    "cite" to CalloutPalette(0xFF6B7280),
 )
 
-private data class CalloutPalette(val accent: Long) {
+internal data class CalloutPalette(val accent: Long) {
     val accentColor: Color get() = Color(accent)
     val background: Color get() = Color(accent).copy(alpha = 0.08f)
 }
@@ -331,14 +346,6 @@ private fun CalloutBlockQuote(model: MarkdownComponentModel) {
                 name = calloutIcon(type),
                 size = IconSize.SMALL,
                 tint = palette.accentColor,
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = type.uppercase(),
-                style = typography.quote.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    color = palette.accentColor,
-                ),
             )
             if (title.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
@@ -397,7 +404,7 @@ private fun CalloutBlockQuote(model: MarkdownComponentModel) {
  * Uses [okio.Path] to resolve `.` and `..` segments. For `./images/foo.jpg` with
  * `noteParentDir = "subdir"` the result is `"subdir/images/foo.jpg"`.
  */
-private fun resolveWorkspaceRelativePath(link: String, noteParentDir: String?): String {
+internal fun resolveWorkspaceRelativePath(link: String, noteParentDir: String?): String {
     val base = if (noteParentDir != null && noteParentDir.isNotEmpty()) {
         noteParentDir.toPath()
     } else {

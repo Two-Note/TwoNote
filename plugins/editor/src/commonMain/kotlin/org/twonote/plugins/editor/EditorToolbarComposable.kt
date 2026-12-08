@@ -60,6 +60,7 @@ fun EditorToolbarComposable(
             "edit" -> I18nKeys.edit
             "draw" -> I18nKeys.draw
             "erase" -> I18nKeys.erase
+            "lasso" -> I18nKeys.lasso
             "text" -> I18nKeys.text
             "pen" -> I18nKeys.pen
             "eraser" -> I18nKeys.eraser
@@ -67,6 +68,7 @@ fun EditorToolbarComposable(
                 "text" -> I18nKeys.text
                 "pen" -> I18nKeys.pen
                 "eraser" -> I18nKeys.eraser
+                "lasso" -> I18nKeys.lasso
                 else -> null
             }
         }

@@ -39,6 +39,7 @@ import org.twonote.api.models.*
 import org.twonote.plugins.editor.models.LayerContext
 import org.twonote.plugins.editor.models.LayerInstance
 import org.twonote.plugins.editor.models.LayerPlugin
+import org.twonote.plugins.editor.models.LayoutAnchor
 import org.twonote.plugins.editor.models.ModeDefinition
 import org.twonote.icons.AppSvgIcon
 import org.twonote.icons.IconSize
@@ -250,6 +251,8 @@ class BackgroundLayer(
     @Composable
     override fun Render() {
         val scrollOffset by context.scrollOffset.collectAsState()
+        val panOffsetX by context.panOffsetX.collectAsState()
+        val zoomScale by context.zoomScale.collectAsState()
         val density = LocalDensity.current.density
         val kernel = pluginKernel
         var pdfPages by remember(state.pdfPath) { mutableStateOf<List<ImageBitmap>>(emptyList()) }
@@ -274,57 +277,75 @@ class BackgroundLayer(
             }
         }
 
-        val canvasWidth = remember { mutableStateOf(0f) }
+        val logicalPageWidthDp = 800f
 
-        val totalHeight = remember(state.pattern, pdfPages, canvasWidth.value) {
-            if (state.pattern == BackgroundPattern.PDF && pdfPages.isNotEmpty() && canvasWidth.value > 0f) {
-                pdfPages.sumOf { page ->
-                    val scale = canvasWidth.value / page.width
-                    (page.height * scale).toInt()
+        val pdfAnchorsAndHeight = remember(state.pattern, pdfPages, density, zoomScale) {
+            if (state.pattern == BackgroundPattern.PDF && pdfPages.isNotEmpty()) {
+                val anchors = LinkedHashMap<String, LayoutAnchor>(pdfPages.size)
+                var currentYDp = 0f
+                pdfPages.forEachIndexed { index, page ->
+                    val pageHeightDp = if (page.width > 0) {
+                        logicalPageWidthDp * (page.height.toFloat() / page.width.toFloat())
+                    } else {
+                        1000f
+                    }
+                    anchors["pdf:page-$index"] = LayoutAnchor(
+                        id = "pdf:page-$index",
+                        topYDp = currentYDp,
+                        heightDp = pageHeightDp,
+                        index = index,
+                        isFixedPage = true,
+                    )
+                    currentYDp += pageHeightDp
                 }
+                anchors to (currentYDp * density * zoomScale).toInt()
             } else {
-                0
+                emptyMap<String, LayoutAnchor>() to 0
             }
         }
 
-        LaunchedEffect(totalHeight) {
+        LaunchedEffect(pdfAnchorsAndHeight) {
+            val (anchors, totalHeight) = pdfAnchorsAndHeight
+            context.reportAnchors(anchors)
             if (totalHeight > 0) {
                 context.reportContentHeight(totalHeight)
             }
         }
 
-        Canvas(modifier = Modifier.fillMaxSize().onGloballyPositioned { coords ->
-            canvasWidth.value = coords.size.width.toFloat()
-        }) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
             // Fill background color
             drawRect(color = Color(state.backgroundColor))
 
             if (state.pattern == BackgroundPattern.PDF && pdfPages.isNotEmpty()) {
+                val pageWidthPx = logicalPageWidthDp * density * zoomScale
+                val drawX = -(panOffsetX * density * zoomScale)
                 var currentY = 0f
                 for (page in pdfPages) {
-                    val scale = size.width / page.width
+                    val scale = pageWidthPx / page.width
                     val scaledHeight = page.height * scale
                     val drawY = currentY - scrollOffset
                     // Only draw pages that are visible in the viewport
-                    if (drawY < size.height && drawY + scaledHeight > 0) {
+                    if (drawY < size.height && drawY + scaledHeight > 0 &&
+                        drawX < size.width && drawX + pageWidthPx > 0
+                    ) {
                         drawImage(
                             image = page,
                             srcOffset = IntOffset.Zero,
                             srcSize = IntSize(page.width, page.height),
-                            dstOffset = IntOffset(0, drawY.toInt()),
-                            dstSize = IntSize(size.width.toInt(), scaledHeight.toInt())
+                            dstOffset = IntOffset(drawX.toInt(), drawY.toInt()),
+                            dstSize = IntSize(pageWidthPx.toInt(), scaledHeight.toInt())
                         )
                     }
                     currentY += scaledHeight
                 }
             } else if (state.pattern != BackgroundPattern.NONE && state.pattern != BackgroundPattern.PDF) {
-                val spacingPx = state.spacing * density
+                val spacingPx = (state.spacing * density * zoomScale).coerceAtLeast(4f)
                 val color = Color(state.lineColor)
                 val strokeWidth = 1f // thin, clean lines
 
                 // Draw horizontal lines (scrolling)
-                val startY = -(scrollOffset % spacingPx.toInt())
-                var y = startY.toFloat()
+                val startY = -((scrollOffset % spacingPx).let { if (it < 0f) it + spacingPx else it })
+                var y = startY
                 while (y < size.height) {
                     drawLine(
                         color = color,
@@ -335,9 +356,11 @@ class BackgroundLayer(
                     y += spacingPx
                 }
 
-                // Draw vertical lines
+                // Draw vertical lines (panning)
                 if (state.pattern == BackgroundPattern.GRID) {
-                    var x = 0f
+                    val panPx = panOffsetX * density * zoomScale
+                    val startX = -((panPx % spacingPx).let { if (it < 0f) it + spacingPx else it })
+                    var x = startX
                     while (x < size.width) {
                         drawLine(
                             color = color,
