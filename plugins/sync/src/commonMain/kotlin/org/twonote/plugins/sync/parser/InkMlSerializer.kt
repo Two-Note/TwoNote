@@ -29,7 +29,13 @@ object InkMlSerializer {
             val transformAttr = if (group.transform.isNotEmpty())
                 """ transform="${group.transform}""""
             else ""
-            sb.append("""  <traceGroup id="$groupId"$transformAttr>""")
+            val anchorAttr = if (group.anchorId.isNotEmpty())
+                """ anchorId="${group.anchorId}""""
+            else ""
+            val fallbackAttr = if (group.fallbackY != 0f || group.anchorId.isNotEmpty())
+                """ fallbackY="${group.fallbackY}""""
+            else ""
+            sb.append("""  <traceGroup id="$groupId"$transformAttr$anchorAttr$fallbackAttr>""")
             sb.append("\n")
             for (traceId in group.traceIds) {
                 sb.append("""    <traceView traceDataRef="$traceId"/>""")

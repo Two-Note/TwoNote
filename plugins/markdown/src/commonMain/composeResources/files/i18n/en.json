@@ -5,5 +5,8 @@
     "noContent": "No content",
     "noHeadings": "No headings",
     "preview": "Preview",
-    "edit": "Edit"
+    "edit": "Edit",
+    "copy": "Copy",
+    "code": "code",
+    "typeHere": "Type here..."
 }

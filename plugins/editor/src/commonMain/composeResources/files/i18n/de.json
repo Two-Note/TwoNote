@@ -1,10 +1,17 @@
 {
     "__locale__": "Deutsch",
+    "pluginName": "Editor",
+    "defaultTool": "Standard-Editor-Werkzeug",
+    "defaultToolDescription": "Werkzeug, das beim Öffnen oder Erstellen einer Notiz automatisch ausgewählt wird",
     "edit": "Bearbeiten",
     "draw": "Zeichnen",
     "erase": "Radieren",
     "text": "Text",
     "pen": "Stift",
     "eraser": "Radiergummi",
+    "lasso": "Lasso",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "zoomReset": "Zoom zurücksetzen",
     "waitingForLayerPlugins": "Warte auf Ebenen-Plugins…"
 }

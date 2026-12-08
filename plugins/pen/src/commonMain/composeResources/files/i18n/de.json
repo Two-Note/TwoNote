@@ -1,4 +1,7 @@
 {
     "__locale__": "Deutsch",
-    "pluginName": "Stift"
+    "pluginName": "Stift",
+    "deleteSelected": "Löschen",
+    "mergeGroups": "Gruppieren",
+    "strokeThickness": "Stiftstärke"
 }
