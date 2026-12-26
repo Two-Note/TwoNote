@@ -1,10 +1,17 @@
 {
     "__locale__": "English",
+    "pluginName": "Editor",
+    "defaultTool": "Default Editor Tool",
+    "defaultToolDescription": "Tool selected automatically when opening or creating a note",
     "edit": "Edit",
     "draw": "Draw",
     "erase": "Erase",
     "text": "Text",
     "pen": "Pen",
     "eraser": "Eraser",
+    "lasso": "Lasso",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "zoomReset": "Reset zoom",
     "waitingForLayerPlugins": "Waiting for layer plugins…"
 }

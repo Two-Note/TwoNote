@@ -73,6 +73,8 @@ object InkMlParser {
                 needsRewrite = true
             }
             val transform = extractAttr(attrs, "transform") ?: ""
+            val anchorId = extractAttr(attrs, "anchorId") ?: ""
+            val fallbackY = extractAttr(attrs, "fallbackY")?.toFloatOrNull() ?: 0f
 
             // Collect referenced trace ids via <traceView traceDataRef="..."/>
             val traceIds = mutableListOf<String>()
@@ -81,7 +83,12 @@ object InkMlParser {
                 traceIds += viewMatch.groupValues[1]
             }
 
-            groups[id] = PenGroup(traceIds = traceIds, transform = transform)
+            groups[id] = PenGroup(
+                traceIds = traceIds,
+                transform = transform,
+                anchorId = anchorId,
+                fallbackY = fallbackY,
+            )
         }
 
         return InkMlParseResult(

@@ -8,6 +8,8 @@ import androidx.compose.runtime.snapshotFlow
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import org.twonote.plugins.editor.models.LayerInstance
+import org.twonote.plugins.editor.models.LayoutAnchor
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import org.twonote.api.extensions.logE
 
@@ -32,21 +34,69 @@ class EditorSession(
     val zombieLayerData: MutableMap<String, String> = mutableMapOf(),
     val activeModeId: MutableStateFlow<String> = MutableStateFlow("org.twonote.markdown:markdown:edit"),
     val scrollOffset: MutableStateFlow<Int> = MutableStateFlow(0),
+    val panOffsetX: MutableStateFlow<Float> = MutableStateFlow(0f),
+    val zoomScale: MutableStateFlow<Float> = MutableStateFlow(1f),
     val contentHeight: MutableStateFlow<Int> = MutableStateFlow(0),
+    val viewportWidth: MutableStateFlow<Int> = MutableStateFlow(0),
     val viewportHeight: MutableStateFlow<Int> = MutableStateFlow(0),
     val layerContentHeights: MutableMap<String, Int> = mutableMapOf(),
+    val anchors: MutableStateFlow<Map<String, LayoutAnchor>> = MutableStateFlow(emptyMap()),
+    private val layerAnchors: MutableMap<String, Map<String, LayoutAnchor>> = mutableMapOf(),
     private val editorManager: EditorManager? = null,
     private val kernel: org.twonote.api.TwoNoteKernel? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private var pendingSaveJob: Job? = null
 
-    /** Reorder a layer from [fromIndex] to [toIndex] within the list. */
     /** Clamp and update the scroll offset within valid bounds. */
     fun setScrollOffset(offset: Int) {
         val margin = (viewportHeight.value * 0.1f).toInt().coerceAtLeast(1)
         val maxScroll = maxOf(0, contentHeight.value - margin)
         scrollOffset.value = offset.coerceIn(0, maxScroll)
+    }
+
+    /** Clamp and update horizontal pan (`dp`) and zoom scale. */
+    fun setPanAndZoom(panX: Float, zoom: Float) {
+        zoomScale.value = zoom.coerceIn(0.4f, 3.0f)
+        panOffsetX.value = panX.coerceIn(-200f, 3000f)
+    }
+
+    /**
+     * Zooms to [targetZoom] (clamped to `0.4f..3.0f`) while keeping the document
+     * point under screen coordinates ([focalXPx], [focalYPx]) stationary, and
+     * optionally applying a screen-space pan ([panDeltaXPx], [panDeltaYPx]).
+     */
+    fun zoomAroundPoint(
+        targetZoom: Float,
+        focalXPx: Float,
+        focalYPx: Float,
+        density: Float,
+        panDeltaXPx: Float = 0f,
+        panDeltaYPx: Float = 0f,
+    ) {
+        val oldZoom = zoomScale.value
+        val newZoom = targetZoom.coerceIn(0.4f, 3.0f)
+        val safeDensity = density.coerceAtLeast(0.1f)
+        val prevFocalX = focalXPx - panDeltaXPx
+        val prevFocalY = focalYPx - panDeltaYPx
+        val docX = panOffsetX.value + (prevFocalX / (safeDensity * oldZoom))
+        val docYUnscaled = (prevFocalY + scrollOffset.value) / oldZoom
+        val newPanX = docX - (focalXPx / (safeDensity * newZoom))
+        val newScrollY = (docYUnscaled * newZoom - focalYPx).roundToInt()
+        setPanAndZoom(panX = newPanX, zoom = newZoom)
+        setScrollOffset(newScrollY)
+    }
+
+    /** Updates anchors for [layerKey] and merges all layer anchor maps into [anchors]. */
+    fun setLayerAnchors(layerKey: String, newAnchors: Map<String, LayoutAnchor>) {
+        if (newAnchors.isEmpty()) {
+            layerAnchors.remove(layerKey)
+        } else {
+            layerAnchors[layerKey] = newAnchors
+        }
+        val merged = LinkedHashMap<String, LayoutAnchor>()
+        layerAnchors.values.forEach { merged.putAll(it) }
+        anchors.value = merged
     }
 
     fun moveLayer(fromIndex: Int, toIndex: Int) {

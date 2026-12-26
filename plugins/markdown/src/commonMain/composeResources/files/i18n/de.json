@@ -5,5 +5,8 @@
     "noContent": "Kein Inhalt",
     "noHeadings": "Keine Überschriften",
     "preview": "Vorschau",
-    "edit": "Bearbeiten"
+    "edit": "Bearbeiten",
+    "copy": "Kopieren",
+    "code": "Code",
+    "typeHere": "Hier tippen…"
 }
